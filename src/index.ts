@@ -1,6 +1,7 @@
 // Worker 進入點：/api/* 由 Worker 處理，其餘交由靜態資產。
 import { runSync } from './sync';
 import { GUIDELINE_URL, NICS_LIST_URL } from '../public/rules.js';
+import { classify } from '../public/categories.js';
 
 interface AnnouncementRow {
   alias: string;
@@ -8,6 +9,7 @@ interface AnnouncementRow {
   url: string;
   published_at: string;
   parse_status: string;
+  platforms: string | null;
 }
 
 interface CveRow {
@@ -35,7 +37,7 @@ async function handleVulns(env: Env): Promise<Response> {
   const [meta, announcements, cves] = await db.batch([
     db.prepare(`SELECT key, value FROM meta WHERE key IN ('last_sync_at','last_sync_error')`),
     db.prepare(
-      `SELECT alias, title, url, published_at, parse_status FROM announcements ORDER BY published_at DESC`
+      `SELECT alias, title, url, published_at, parse_status, platforms FROM announcements ORDER BY published_at DESC`
     ),
     db.prepare(`SELECT * FROM cve_deadlines ORDER BY rowid`),
   ]);
@@ -54,6 +56,7 @@ async function handleVulns(env: Env): Promise<Response> {
 
   const items = [];
   for (const a of (announcements.results ?? []) as unknown as AnnouncementRow[]) {
+    const categories = classify(`${a.title}\n${a.platforms ?? ''}`);
     const rows = cvesByAlias.get(a.alias) ?? [];
     if (rows.length === 0) {
       items.push({
@@ -62,6 +65,7 @@ async function handleVulns(env: Env): Promise<Response> {
         url: a.url,
         publishedAt: a.published_at,
         parseStatus: a.parse_status,
+        categories,
         cve: null,
         exposed: null,
         unexposed: null,
@@ -78,6 +82,7 @@ async function handleVulns(env: Env): Promise<Response> {
         url: a.url,
         publishedAt: a.published_at,
         parseStatus: a.parse_status,
+        categories,
         cve: c.cve,
         exposed:
           c.exposed_label !== null

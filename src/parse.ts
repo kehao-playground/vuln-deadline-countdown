@@ -50,6 +50,7 @@ export interface ParsedDetail {
   title: string;
   publishUp: string | null; // ISO instant
   status: 'ok' | 'no_deadline';
+  platforms: string; // 「影響平台」區段文字；缺章節時為 ''
   cves: ParsedCve[];
 }
 
@@ -91,35 +92,59 @@ function walkListItems(node: unknown, out: RawListItem[]): void {
   }
 }
 
+export interface WalkedListItem {
+  title: string;
+  link: string;
+  date: string;
+}
+
 /**
- * 由列表頁 __NEXT_DATA__ 取出符合條件的公告。
- * 過濾：tag=漏洞警訊公告、link 位於公告路徑下、日期 >= 2026/11/06。
+ * 走訪 __NEXT_DATA__ 中所有 tag=漏洞警訊公告、link 位於公告路徑下的項目。
+ * 不做日期篩選（供涵蓋率統計等用途）；依 link 末段 alias 去重。
  */
-export function listAnnouncements(nextData: unknown): ListResult {
+export function walkAllListItems(nextData: unknown): { items: WalkedListItem[]; totalWalked: number } {
   const raw: RawListItem[] = [];
   walkListItems(nextData, raw);
-  const items: ListedAnnouncement[] = [];
+  const items: WalkedListItem[] = [];
   const seen = new Set<string>();
   for (const r of raw) {
     if (r.tag !== LIST_TAG) continue;
     if (typeof r.link !== 'string' || !r.link.includes(LIST_PATH_PREFIX.replace(/\/$/, ''))) {
       continue;
     }
-    const date = parseListDate(typeof r.date === 'string' ? r.date : '');
-    if (!date || date < MIN_LIST_DATE) continue;
     const alias = r.link.split('/').filter(Boolean).pop() || '';
     if (!alias || seen.has(alias)) continue;
     seen.add(alias);
     items.push({
-      alias,
       title: typeof r.label === 'string' ? r.label : '',
+      link: r.link,
+      date: typeof r.date === 'string' ? r.date : '',
+    });
+  }
+  return { items, totalWalked: raw.length };
+}
+
+/**
+ * 由列表頁 __NEXT_DATA__ 取出符合條件的公告。
+ * 過濾：tag=漏洞警訊公告、link 位於公告路徑下、日期 >= 2026/11/06。
+ */
+export function listAnnouncements(nextData: unknown): ListResult {
+  const { items: walked, totalWalked } = walkAllListItems(nextData);
+  const items: ListedAnnouncement[] = [];
+  for (const r of walked) {
+    const date = parseListDate(r.date);
+    if (!date || date < MIN_LIST_DATE) continue;
+    const alias = r.link.split('/').filter(Boolean).pop() || '';
+    items.push({
+      alias,
+      title: r.title,
       link: r.link,
       url: NICS_ORIGIN + r.link,
       date,
     });
   }
   items.sort((a, b) => b.date.localeCompare(a.date));
-  return { items, totalWalked: raw.length };
+  return { items, totalWalked };
 }
 
 const NAMED_ENTITIES: Record<string, string> = {
@@ -255,6 +280,24 @@ export function titleCves(title: string): string[] {
   return [...new Set(title.match(TITLE_CVE_RE) ?? [])];
 }
 
+const PLATFORM_SECTION_HEADINGS = new Set(['處置建議', '參考資料']);
+const PLATFORMS_MAX = 4000;
+
+/** 擷取「影響平台」區段：標題列到下一節標題（處置建議／參考資料）之間，逐行收合空白。 */
+export function extractPlatforms(text: string): string {
+  const lines = text.split('\n');
+  const start = lines.findIndex((l) => l.trim() === '影響平台');
+  if (start === -1) return '';
+  const collected: string[] = [];
+  for (let i = start + 1; i < lines.length; i++) {
+    const t = lines[i].trim();
+    if (PLATFORM_SECTION_HEADINGS.has(t)) break;
+    const collapsed = t.replace(/\s+/g, ' ');
+    if (collapsed) collected.push(collapsed);
+  }
+  return collected.join('\n').slice(0, PLATFORMS_MAX);
+}
+
 /** 解析公告詳情頁 HTML。失敗（非預期結構）會拋出例外，由呼叫端記錄。 */
 export function parseDetail(html: string): ParsedDetail {
   const nextData = extractNextData(html);
@@ -279,6 +322,7 @@ export function parseDetail(html: string): ParsedDetail {
     }
   }
   const text = htmlToText(parts.join('\n'));
+  const platforms = extractPlatforms(text);
 
   const cves = parseCveBlocks(text);
   if (cves.length === 0) {
@@ -287,6 +331,7 @@ export function parseDetail(html: string): ParsedDetail {
       title,
       publishUp,
       status: 'no_deadline',
+      platforms,
       cves: titleCves(title).map((cve) => ({
         cve,
         specified: false,
@@ -297,5 +342,5 @@ export function parseDetail(html: string): ParsedDetail {
       })),
     };
   }
-  return { alias, title, publishUp, status: 'ok', cves };
+  return { alias, title, publishUp, status: 'ok', platforms, cves };
 }

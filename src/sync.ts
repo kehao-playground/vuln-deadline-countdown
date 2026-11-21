@@ -33,11 +33,12 @@ async function upsertParsed(db: D1Database, detail: ParsedDetail, item: ListedAn
   const stmts: D1PreparedStatement[] = [
     db
       .prepare(
-        `INSERT INTO announcements (alias, title, url, published_at, fetched_at, parse_status, error)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL)
+        `INSERT INTO announcements (alias, title, url, published_at, fetched_at, parse_status, platforms, error)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, NULL)
          ON CONFLICT(alias) DO UPDATE SET
            title=excluded.title, url=excluded.url, published_at=excluded.published_at,
-           fetched_at=excluded.fetched_at, parse_status=excluded.parse_status, error=NULL`
+           fetched_at=excluded.fetched_at, parse_status=excluded.parse_status,
+           platforms=excluded.platforms, error=NULL`
       )
       .bind(
         detail.alias,
@@ -45,7 +46,8 @@ async function upsertParsed(db: D1Database, detail: ParsedDetail, item: ListedAn
         item.url,
         detail.publishUp ? toTaipeiIso(detail.publishUp) : `${item.date}T00:00:00+08:00`,
         fetchedAt,
-        detail.status
+        detail.status,
+        detail.platforms
       ),
     db.prepare(`DELETE FROM cve_deadlines WHERE alias = ?1`).bind(detail.alias),
   ];
@@ -120,10 +122,14 @@ export async function runSync(env: Env): Promise<SyncSummary> {
     log('sync.list', { listed: items.length, totalWalked });
 
     const existing = await db
-      .prepare(`SELECT alias, parse_status FROM announcements`)
-      .all<{ alias: string; parse_status: string }>();
+      .prepare(`SELECT alias, parse_status, platforms FROM announcements`)
+      .all<{ alias: string; parse_status: string; platforms: string | null }>();
     const statusByAlias = new Map(
       (existing.results ?? []).map((r) => [r.alias, r.parse_status])
+    );
+    // platforms IS NULL 代表尚未回填（舊資料），一併重抓
+    const platformsMissing = new Set(
+      (existing.results ?? []).filter((r) => r.platforms === null).map((r) => r.alias)
     );
 
     const cutoff = addDaysYMD(taipeiDateOf(fetchedAt), -REFETCH_WINDOW_DAYS);
@@ -131,7 +137,8 @@ export async function runSync(env: Env): Promise<SyncSummary> {
       (it) =>
         !statusByAlias.has(it.alias) ||
         it.date >= cutoff ||
-        statusByAlias.get(it.alias) === 'error'
+        statusByAlias.get(it.alias) === 'error' ||
+        platformsMissing.has(it.alias)
     );
     const targets = candidates.slice(0, MAX_DETAIL_FETCHES);
     summary.candidates = candidates.length;

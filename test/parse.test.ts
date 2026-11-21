@@ -54,6 +54,10 @@ describe('parseDetail：Ivanti 兩層期限', () => {
     // 曝露 Y/N/Y/完全 → 類型 5 = 3 天；未曝露 N/N/Y/完全 → 類型 13 = 60 天
     expect(c.tableMismatch).toBe(false);
   });
+  it('影響平台', () => {
+    expect(d.platforms).toContain('Ivanti Endpoint Manager 2024 SU7');
+    expect(d.platforms).not.toContain('處置建議');
+  });
 });
 
 describe('parseDetail：Oracle 指定期限', () => {
@@ -66,6 +70,10 @@ describe('parseDetail：Oracle 指定期限', () => {
     expect(c.exposed).toEqual({ days: 3, label: '3天' });
     expect(c.unexposed).toEqual({ days: 3, label: '3天' });
     expect(c.indicators).toBeNull();
+  });
+  it('影響平台', () => {
+    expect(d.platforms).toContain('Oracle Java SE');
+    expect(d.platforms).toContain('Oracle GraalVM Enterprise Edition');
   });
 });
 

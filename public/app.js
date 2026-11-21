@@ -9,8 +9,10 @@ import {
   groupAndSort,
 } from '/rules.js';
 import { parseView, deadlineForView, migrateEntry, VIEW_LABELS, VIEW_SIDE_LABELS } from '/view.js';
+import { GROUPS, TOPICS, OTHER_ID, OTHER_LABEL, PRESETS, matchesPrefs } from '/categories.js';
 
 const STATE_KEY = 'vdc:v1:state';
+const PREFS_KEY = 'vdc:v1:prefs';
 const YN_OPTIONS = ['', '是', '否'];
 const IMPACT_OPTIONS = ['', '完全控制', '部分控制'];
 const VIEW_DESCS = {
@@ -24,6 +26,128 @@ let items = [];
 let view = parseView(location.search);
 let hideDone = true;
 let searchText = '';
+const VALID_CATEGORY_IDS = new Set([...Object.keys(TOPICS), OTHER_ID]);
+let prefs = loadPrefs();
+let showAll = false; // 「暫時顯示全部」session-only，不持久化
+
+function loadPrefs() {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY);
+    if (!raw) return { categories: null };
+    const data = JSON.parse(raw);
+    if (data === null || typeof data !== 'object') return { categories: null };
+    if (data.categories === null || data.categories === undefined) return { categories: null };
+    if (!Array.isArray(data.categories)) return { categories: null };
+    // 忽略未知 id
+    return { categories: data.categories.filter((c) => VALID_CATEGORY_IDS.has(c)) };
+  } catch {
+    return { categories: null };
+  }
+}
+
+function savePrefs() {
+  localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+}
+
+function sameSet(a, b) {
+  if (a === null || b === null) return a === b;
+  if (a.length !== b.length) return false;
+  return a.every((x) => b.includes(x));
+}
+
+function activePresetId() {
+  for (const p of PRESETS) {
+    if (sameSet(prefs.categories, p.categories)) return p.id;
+  }
+  return null;
+}
+
+function setSelection(categories) {
+  prefs = { categories };
+  showAll = false;
+  savePrefs();
+  syncPrefsUI();
+  render();
+}
+
+/** 建立關注範圍 UI（preset 按鈕列 + 分組核取方塊），僅執行一次。 */
+function buildPrefsUI() {
+  const row = document.getElementById('preset-row');
+  for (const p of PRESETS) {
+    const btn = el('button', 'preset-btn', p.label);
+    btn.type = 'button';
+    btn.dataset.preset = p.id;
+    btn.addEventListener('click', () => setSelection(p.categories ? [...p.categories] : null));
+    row.appendChild(btn);
+  }
+  const custom = el('button', 'preset-btn custom', '自訂');
+  custom.type = 'button';
+  custom.dataset.preset = '__custom';
+  custom.addEventListener('click', () => {
+    document.getElementById('cat-details').open = true;
+  });
+  row.appendChild(custom);
+
+  const groupsEl = document.getElementById('cat-groups');
+  for (const g of GROUPS) {
+    const fs = el('fieldset', 'cat-group');
+    const legend = el('legend', '', g.label + ' ');
+    const mkAction = (text, check) => {
+      const a = el('a', 'group-action', text);
+      a.href = '#';
+      a.addEventListener('click', (e) => {
+        e.preventDefault();
+        for (const cb of fs.querySelectorAll('input[type=checkbox]')) cb.checked = check;
+        onCategoryChange();
+      });
+      return a;
+    };
+    legend.appendChild(mkAction('全選', true));
+    legend.appendChild(document.createTextNode('／'));
+    legend.appendChild(mkAction('全不選', false));
+    fs.appendChild(legend);
+    for (const t of g.topics) {
+      fs.appendChild(catCheckbox(t.id, t.label));
+    }
+    groupsEl.appendChild(fs);
+  }
+  // other 置底
+  const otherFs = el('fieldset', 'cat-group');
+  otherFs.appendChild(el('legend', '', '未分類'));
+  otherFs.appendChild(catCheckbox(OTHER_ID, OTHER_LABEL));
+  groupsEl.appendChild(otherFs);
+}
+
+function catCheckbox(id, label) {
+  const wrap = el('label', 'cat-item');
+  const cb = document.createElement('input');
+  cb.type = 'checkbox';
+  cb.value = id;
+  cb.addEventListener('change', onCategoryChange);
+  wrap.appendChild(cb);
+  wrap.appendChild(document.createTextNode(' ' + label));
+  return wrap;
+}
+
+function onCategoryChange() {
+  const checked = [
+    ...document.querySelectorAll('#cat-groups input[type=checkbox]:checked'),
+  ].map((cb) => cb.value);
+  setSelection(checked);
+}
+
+/** 依目前 prefs 更新 preset 按鈕高亮與核取方塊勾選狀態。 */
+function syncPrefsUI() {
+  const active = activePresetId();
+  for (const btn of document.querySelectorAll('.preset-btn')) {
+    const isCustom = btn.dataset.preset === '__custom';
+    btn.classList.toggle('active', isCustom ? active === null && prefs.categories !== null : btn.dataset.preset === active);
+  }
+  const sel = prefs.categories;
+  for (const cb of document.querySelectorAll('#cat-groups input[type=checkbox]')) {
+    cb.checked = sel === null ? true : sel.includes(cb.value);
+  }
+}
 
 function migrateState(data) {
   const out = {};
@@ -183,6 +307,14 @@ function renderCard(item, opts = {}) {
     card.appendChild(chips);
   }
 
+  if (item.categories?.length) {
+    const catChips = el('div', 'cat-chips');
+    for (const c of item.categories) {
+      catChips.appendChild(el('span', 'cat-chip', c === OTHER_ID ? OTHER_LABEL : (TOPICS[c]?.label ?? c)));
+    }
+    card.appendChild(catChips);
+  }
+
   // 期限區塊：只顯示目前檢視的一側
   const d = deadlineForView(item, entry, view);
   const sides = el('div', 'sides');
@@ -264,7 +396,41 @@ function render() {
       }
       return true;
     });
-  const groups = groupAndSort(rows, Date.now());
+
+  // 關注範圍過濾（在分桶之前）
+  const now = Date.now();
+  const shown = showAll ? rows : rows.filter((r) => matchesPrefs(r.item.categories, prefs.categories));
+  const hidden = showAll ? [] : rows.filter((r) => !matchesPrefs(r.item.categories, prefs.categories));
+  if (hidden.length > 0) {
+    const hiddenSoon = hidden.filter((r) => bucketOf(r.sortInstant, now) === 'soon').length;
+    const note = el('p', 'hidden-note');
+    note.appendChild(
+      document.createTextNode(
+        `另有 ${hidden.length} 項不在你的關注範圍${hiddenSoon ? `（其中 ${hiddenSoon} 項 7 天內到期）` : ''}`
+      )
+    );
+    const btn = el('button', 'show-all-btn', showAll ? '恢復關注範圍' : '暫時顯示全部');
+    btn.type = 'button';
+    btn.addEventListener('click', () => {
+      showAll = !showAll;
+      render();
+    });
+    note.appendChild(btn);
+    main.appendChild(note);
+  } else if (showAll) {
+    // 全部都在範圍內時仍提供恢復按鈕
+    const note = el('p', 'hidden-note');
+    const btn = el('button', 'show-all-btn', '恢復關注範圍');
+    btn.type = 'button';
+    btn.addEventListener('click', () => {
+      showAll = false;
+      render();
+    });
+    note.appendChild(btn);
+    main.appendChild(note);
+  }
+
+  const groups = groupAndSort(shown, now);
 
   if (groups.soon.length) {
     main.appendChild(el('h2', 'section-banner soon', `7 天內到期（${groups.soon.length} 項）`));
@@ -373,6 +539,8 @@ async function init() {
     e.target.value = '';
   });
   syncViewUI();
+  buildPrefsUI();
+  syncPrefsUI();
 
   try {
     const res = await fetch('/api/vulns');
