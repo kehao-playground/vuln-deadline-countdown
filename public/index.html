@@ -22,6 +22,14 @@
     </p>
   </header>
 
+  <div class="viewbar">
+    <div class="view-toggle" role="group" aria-label="檢視模式">
+      <button id="view-public" type="button">曝露於公眾網路</button>
+      <button id="view-internal" type="button">內部網路（未曝露）</button>
+    </div>
+    <p id="view-desc" class="view-desc"></p>
+  </div>
+
   <section class="toolbar" aria-label="篩選與設定">
     <input id="search" type="search" placeholder="搜尋 CVE 或公告標題…" aria-label="搜尋">
     <label class="check"><input id="hide-done" type="checkbox" checked> 隱藏已完成／不受影響</label>

@@ -7,6 +7,8 @@ import {
   taipeiDateOf,
   addDaysYMD,
   NEXT_UPDATE_LABEL,
+  bucketOf,
+  groupAndSort,
 } from '../public/rules.js';
 
 describe('表一查詢（16 列全測）', () => {
@@ -76,6 +78,40 @@ describe('publishUp 解析', () => {
   });
   it('下午 12:xx → 12:xx', () => {
     expect(parsePublishUp('2026/11/4 下午 12:30:00')).toBe('2026-11-04T04:30:00.000Z');
+  });
+});
+
+describe('bucketOf', () => {
+  const now = Date.parse('2026-11-21T00:00:00.000Z');
+  const iso = (ms: number) => new Date(ms).toISOString();
+  it('null → none', () => expect(bucketOf(null, now)).toBe('none'));
+  it('now−1ms → overdue', () => expect(bucketOf(iso(now - 1), now)).toBe('overdue'));
+  it('恰好 now → soon', () => expect(bucketOf(iso(now), now)).toBe('soon'));
+  it('now+7d → soon', () =>
+    expect(bucketOf(iso(now + 7 * 86400000), now)).toBe('soon'));
+  it('now+7d+1ms → later', () =>
+    expect(bucketOf(iso(now + 7 * 86400000 + 1), now)).toBe('later'));
+});
+
+describe('groupAndSort', () => {
+  const now = Date.parse('2026-11-21T00:00:00.000Z');
+  const iso = (ms: number) => new Date(ms).toISOString();
+  it('soon/later 升冪、overdue 降冪、none 保序', () => {
+    const rows = [
+      { id: 'a', sortInstant: iso(now + 5 * 86400000) },
+      { id: 'b', sortInstant: iso(now + 9 * 86400000) },
+      { id: 'c', sortInstant: iso(now - 86400000) },
+      { id: 'd', sortInstant: null },
+      { id: 'e', sortInstant: iso(now + 86400000) },
+      { id: 'f', sortInstant: iso(now + 8 * 86400000) },
+      { id: 'g', sortInstant: iso(now - 1000) },
+      { id: 'h', sortInstant: null },
+    ];
+    const g = groupAndSort(rows as never[], now);
+    expect(g.soon.map((r) => r.id)).toEqual(['e', 'a']);
+    expect(g.later.map((r) => r.id)).toEqual(['f', 'b']);
+    expect(g.overdue.map((r) => r.id)).toEqual(['g', 'c']);
+    expect(g.none.map((r) => r.id)).toEqual(['d', 'h']);
   });
 });
 

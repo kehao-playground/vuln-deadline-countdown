@@ -4,24 +4,47 @@ import {
   toTaipeiIso,
   countdownParts,
   countdownLevel,
-  table1,
   taipeiToday,
+  bucketOf,
+  groupAndSort,
 } from '/rules.js';
+import { parseView, deadlineForView, migrateEntry, VIEW_LABELS, VIEW_SIDE_LABELS } from '/view.js';
 
 const STATE_KEY = 'vdc:v1:state';
 const YN_OPTIONS = ['', '是', '否'];
 const IMPACT_OPTIONS = ['', '完全控制', '部分控制'];
+const VIEW_DESCS = {
+  public: '顯示「曝露於公眾網路」情境下的處置期限。',
+  internal: '顯示「內部網路（未曝露於公眾網路）」情境下的處置期限。',
+};
 
-/** @type {Record<string, {exposure?:string, status?:string, awareDate?:string, indicators?:{kev:string,automatable:string,impact:string}}>} */
+/** @type {Record<string, {awareDate?:string, indicators?:{kev:string,automatable:string,impact:string}, status?:{public?:string,internal?:string}}>} */
 let state = loadState();
 let items = [];
+let view = parseView(location.search);
 let hideDone = true;
 let searchText = '';
+
+function migrateState(data) {
+  const out = {};
+  for (const [k, v] of Object.entries(data)) {
+    const m = migrateEntry(v);
+    if (Object.keys(m).length) out[k] = m;
+  }
+  return out;
+}
 
 function loadState() {
   try {
     const raw = localStorage.getItem(STATE_KEY);
-    return raw ? JSON.parse(raw) : {};
+    if (!raw) return {};
+    const data = JSON.parse(raw);
+    if (typeof data !== 'object' || data === null || Array.isArray(data)) return {};
+    const migrated = migrateState(data);
+    if (JSON.stringify(migrated) !== JSON.stringify(data)) {
+      localStorage.setItem(STATE_KEY, JSON.stringify(migrated));
+    }
+    return migrated;
   } catch {
     return {};
   }
@@ -41,72 +64,23 @@ function getEntry(item) {
 
 function patchEntry(item, patch) {
   const key = itemKey(item);
-  const cur = state[key] ?? {};
-  const next = { ...cur, ...patch };
+  const next = { ...(state[key] ?? {}), ...patch };
   for (const k of Object.keys(next)) {
     if (next[k] === undefined || next[k] === '' || next[k] === null) delete next[k];
   }
-  if (next.status === undefined) next.status = 'open';
-  if (next.exposure === undefined) next.exposure = 'unknown';
-  if (Object.keys(next).length <= 2 && next.status === 'open' && next.exposure === 'unknown') {
-    delete state[key];
-  } else {
-    state[key] = next;
+  if (next.status) {
+    for (const v of Object.keys(next.status)) {
+      if (!next.status[v] || next.status[v] === 'open') delete next.status[v];
+    }
+    if (Object.keys(next.status).length === 0) delete next.status;
   }
+  if (Object.keys(next).length === 0) delete state[key];
+  else state[key] = next;
   saveState();
 }
 
-function defaultAwareDate(item) {
-  return item.publishedAt ? taipeiDateOf(item.publishedAt) : taipeiToday();
-}
-
-/** 項目在指定曝露情境下的期限資訊。 */
-function deadlineFor(item, entry, exposed) {
-  const aware = entry.awareDate || defaultAwareDate(item);
-  // 公告未載明期限：以使用者的指標經表一推估
-  if (item.parseStatus === 'no_deadline' || (!item.exposed && !item.unexposed && !item.specified)) {
-    const ind = entry.indicators;
-    if (!ind || !ind.kev || !ind.automatable || !ind.impact) return null;
-    const t = table1({
-      exposed,
-      kev: ind.kev === '是' ? 'Y' : 'N',
-      automatable: ind.automatable === '是' ? 'Y' : 'N',
-      impact: ind.impact,
-    });
-    if (!t) return null;
-    return { ...t, estimated: true, awareDate: aware, instant: deadlineInstant(aware, t.days) };
-  }
-  const side = exposed === 'Y' ? item.exposed : item.unexposed;
-  if (!side) return null;
-  return {
-    days: side.days,
-    label: side.label,
-    type: null,
-    estimated: false,
-    awareDate: aware,
-    instant: deadlineInstant(aware, side.days),
-  };
-}
-
-/** 有效期限（用於排序）：曝露未判定時取兩者較早；皆無期限回傳 null。 */
-function effectiveInstant(item, entry) {
-  if (item.specified) {
-    const aware = entry.awareDate || defaultAwareDate(item);
-    const side = item.exposed ?? item.unexposed;
-    return side ? deadlineInstant(aware, side.days) : null;
-  }
-  const candidates = [];
-  if (entry.exposure === 'exposed' || entry.exposure === 'unexposed') {
-    const d = deadlineFor(item, entry, entry.exposure === 'exposed' ? 'Y' : 'N');
-    if (d) candidates.push(d.instant);
-  } else {
-    for (const e of ['Y', 'N']) {
-      const d = deadlineFor(item, entry, e);
-      if (d) candidates.push(d.instant);
-    }
-  }
-  const valid = candidates.filter(Boolean).sort();
-  return valid[0] ?? null;
+function currentStatus(entry) {
+  return entry.status?.[view] ?? 'open';
 }
 
 function el(tag, cls, text) {
@@ -140,8 +114,7 @@ function selectEl(options, current, onChange, labels) {
   return sel;
 }
 
-function buildSideBlock(item, entry, exposed, labelText) {
-  const d = deadlineFor(item, entry, exposed);
+function buildSideBlock(d, labelText) {
   const block = el('div', 'side');
   block.appendChild(el('div', 'side-label', labelText));
   if (!d) {
@@ -162,15 +135,18 @@ function buildSideBlock(item, entry, exposed, labelText) {
     sub.textContent = d.label;
   }
   if (d.estimated && d.type !== null) {
-    sub.textContent += `｜表一類型 ${d.type}`;
+    sub.textContent += `｜表一推估・類型 ${d.type}`;
   }
   block.appendChild(sub);
   return { block, instant: d.instant };
 }
 
-function renderCard(item) {
+function renderCard(item, opts = {}) {
+  const { prominent = false, muted = false, sortInstant = null, bucket = 'none' } = opts;
   const entry = getEntry(item);
   const card = el('article', 'card');
+  if (prominent) card.classList.add('prominent');
+  if (muted) card.classList.add('muted');
 
   const head = el('div', 'card-head');
   if (item.cve) {
@@ -207,50 +183,27 @@ function renderCard(item) {
     card.appendChild(chips);
   }
 
-  // 期限區塊
+  // 期限區塊：只顯示目前檢視的一側
+  const d = deadlineForView(item, entry, view);
   const sides = el('div', 'sides');
-  const instants = [];
-  if (item.specified) {
-    const { block, instant } = buildSideBlock(item, entry, 'Y', '指定期限');
-    sides.appendChild(block);
-    instants.push(instant);
-  } else if (entry.exposure === 'exposed') {
-    const { block, instant } = buildSideBlock(item, entry, 'Y', '曝露於公眾網路');
-    sides.appendChild(block);
-    instants.push(instant);
-  } else if (entry.exposure === 'unexposed') {
-    const { block, instant } = buildSideBlock(item, entry, 'N', '未曝露於公眾網路');
-    sides.appendChild(block);
-    instants.push(instant);
-  } else {
-    for (const [e, label] of [['Y', '曝露於公眾網路'], ['N', '未曝露於公眾網路']]) {
-      const { block, instant } = buildSideBlock(item, entry, e, label);
-      sides.appendChild(block);
-      instants.push(instant);
-    }
-  }
+  const fallbackLabel = item.specified ? '指定期限' : VIEW_SIDE_LABELS[view];
+  const { block } = buildSideBlock(d, d?.sideLabel ?? fallbackLabel);
+  if (prominent) block.classList.add('big');
+  sides.appendChild(block);
   card.appendChild(sides);
 
   // 控制區
   const controls = el('div', 'controls');
 
-  const expWrap = el('label', 'ctl', '曝露情形 ');
-  expWrap.appendChild(
-    selectEl(
-      ['unknown', 'exposed', 'unexposed'],
-      entry.exposure ?? 'unknown',
-      (v) => { patchEntry(item, { exposure: v }); render(); },
-      { unknown: '未判定', exposed: '曝露於公眾網路', unexposed: '未曝露於公眾網路' }
-    )
-  );
-  controls.appendChild(expWrap);
-
   const stWrap = el('label', 'ctl', '處置狀態 ');
   stWrap.appendChild(
     selectEl(
       ['open', 'not_affected', 'done'],
-      entry.status ?? 'open',
-      (v) => { patchEntry(item, { status: v }); render(); },
+      currentStatus(entry),
+      (v) => {
+        patchEntry(item, { status: { ...(entry.status ?? {}), [view]: v } });
+        render();
+      },
       { open: '處理中', not_affected: '不受影響', done: '已完成' }
     )
   );
@@ -259,7 +212,7 @@ function renderCard(item) {
   const awareWrap = el('label', 'ctl', '知悉日 ');
   const awareInput = document.createElement('input');
   awareInput.type = 'date';
-  awareInput.value = entry.awareDate ?? defaultAwareDate(item);
+  awareInput.value = entry.awareDate ?? d?.awareDate ?? taipeiToday();
   awareInput.addEventListener('change', () => {
     patchEntry(item, { awareDate: awareInput.value || undefined });
     render();
@@ -268,8 +221,7 @@ function renderCard(item) {
   controls.appendChild(awareWrap);
 
   // 公告未載明期限：讓使用者填評估指標
-  const needsIndicators = item.parseStatus === 'no_deadline';
-  if (needsIndicators) {
+  if (item.parseStatus === 'no_deadline') {
     const ind = entry.indicators ?? {};
     const mk = (label, key, options) => {
       const wrap = el('label', 'ctl', `${label} `);
@@ -288,7 +240,8 @@ function renderCard(item) {
   }
   card.appendChild(controls);
 
-  card.dataset.instant = instants.filter(Boolean).sort()[0] ?? '';
+  card.dataset.sortInstant = sortInstant ?? '';
+  card.dataset.bucket = bucket;
   return card;
 }
 
@@ -296,34 +249,83 @@ function render() {
   const main = document.getElementById('cards');
   main.textContent = '';
   const q = searchText.trim().toLowerCase();
-  const visible = items
-    .map((item) => ({ item, entry: getEntry(item) }))
+  const rows = items
+    .map((item) => {
+      const entry = getEntry(item);
+      const d = deadlineForView(item, entry, view);
+      return { item, entry, sortInstant: d ? d.instant : null };
+    })
     .filter(({ item, entry }) => {
-      if (hideDone && (entry.status === 'done' || entry.status === 'not_affected')) return false;
+      const st = currentStatus(entry);
+      if (hideDone && (st === 'done' || st === 'not_affected')) return false;
       if (q) {
         const hay = `${item.cve ?? ''} ${item.title}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
-    })
-    .sort((a, b) => {
-      const ia = effectiveInstant(a.item, a.entry) ?? '9999';
-      const ib = effectiveInstant(b.item, b.entry) ?? '9999';
-      return ia.localeCompare(ib);
     });
-  for (const { item } of visible) main.appendChild(renderCard(item));
-  if (visible.length === 0) main.appendChild(el('p', 'empty', '沒有符合條件的項目。'));
+  const groups = groupAndSort(rows, Date.now());
+
+  if (groups.soon.length) {
+    main.appendChild(el('h2', 'section-banner soon', `7 天內到期（${groups.soon.length} 項）`));
+    for (const r of groups.soon) {
+      main.appendChild(renderCard(r.item, { prominent: true, sortInstant: r.sortInstant, bucket: 'soon' }));
+    }
+  }
+
+  const rest = [...groups.later, ...groups.none];
+  if (rest.length) {
+    main.appendChild(el('h2', 'section-title', '其他期限'));
+    for (const r of rest) {
+      main.appendChild(renderCard(r.item, { sortInstant: r.sortInstant, bucket: r.bucket }));
+    }
+  }
+
+  if (groups.overdue.length) {
+    main.appendChild(el('h2', 'section-title overdue', `已逾期（${groups.overdue.length} 項）`));
+    for (const r of groups.overdue) {
+      main.appendChild(renderCard(r.item, { muted: true, sortInstant: r.sortInstant, bucket: 'overdue' }));
+    }
+  }
+
+  if (rows.length === 0) main.appendChild(el('p', 'empty', '沒有符合條件的項目。'));
   tick();
 }
 
 function tick() {
   const now = Date.now();
+  let bucketChanged = false;
+  for (const card of document.querySelectorAll('.card')) {
+    const b = bucketOf(card.dataset.sortInstant || null, now);
+    if (b !== card.dataset.bucket) bucketChanged = true;
+  }
   for (const cd of document.querySelectorAll('.countdown[data-instant]')) {
     const iso = cd.dataset.instant;
     const p = countdownParts(iso, now);
     cd.textContent = countdownText(iso, now);
     cd.className = `countdown level-${countdownLevel(p.totalMs)}`;
   }
+  if (bucketChanged) render();
+}
+
+function applyView(v) {
+  view = v;
+  const url = new URL(location.href);
+  if (v === 'internal') url.searchParams.set('view', 'internal');
+  else url.searchParams.delete('view');
+  history.replaceState(null, '', url);
+  syncViewUI();
+  render();
+}
+
+function syncViewUI() {
+  for (const v of ['public', 'internal']) {
+    const btn = document.getElementById(`view-${v}`);
+    btn.classList.toggle('active', view === v);
+    btn.setAttribute('aria-pressed', String(view === v));
+  }
+  document.getElementById('view-desc').textContent = VIEW_DESCS[view];
+  document.title = `弱點處置期限倒數｜${VIEW_LABELS[view]}`;
 }
 
 function exportState() {
@@ -341,7 +343,7 @@ function importState(file) {
     try {
       const data = JSON.parse(String(reader.result));
       if (typeof data !== 'object' || data === null || Array.isArray(data)) throw new Error('bad');
-      state = data;
+      state = migrateState(data);
       saveState();
       render();
     } catch {
@@ -352,6 +354,8 @@ function importState(file) {
 }
 
 async function init() {
+  document.getElementById('view-public').addEventListener('click', () => applyView('public'));
+  document.getElementById('view-internal').addEventListener('click', () => applyView('internal'));
   document.getElementById('hide-done').addEventListener('change', (e) => {
     hideDone = e.target.checked;
     render();
@@ -368,6 +372,7 @@ async function init() {
     if (e.target.files?.[0]) importState(e.target.files[0]);
     e.target.value = '';
   });
+  syncViewUI();
 
   try {
     const res = await fetch('/api/vulns');

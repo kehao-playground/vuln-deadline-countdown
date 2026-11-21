@@ -171,3 +171,42 @@ export function countdownLevel(totalMs) {
   if (totalMs < 72 * 3600 * 1000) return 'lt72h';
   return 'ok';
 }
+
+export const SOON_WINDOW_MS = 7 * 24 * 3600 * 1000;
+
+/**
+ * 期限分桶。
+ * @param {string|null} sortInstantIso 排序期限 ISO；null 表示無期限
+ * @param {number} nowMs
+ * @returns {'overdue'|'soon'|'later'|'none'}
+ */
+export function bucketOf(sortInstantIso, nowMs) {
+  if (!sortInstantIso) return 'none';
+  const t = new Date(sortInstantIso).getTime();
+  if (t < nowMs) return 'overdue';
+  if (t <= nowMs + SOON_WINDOW_MS) return 'soon';
+  return 'later';
+}
+
+/**
+ * 依期限分組並排序。
+ * @param {Array<{sortInstant:string|null}> & any[]} rows
+ * @param {number} nowMs
+ * @returns {{soon:any[], later:any[], none:any[], overdue:any[]}}
+ *   soon/later 依期限升冪；overdue 降冪（最近到期在前）；none 保持原序。
+ *   每個 row 會寫入 bucket 屬性。
+ */
+export function groupAndSort(rows, nowMs) {
+  const groups = { soon: [], later: [], none: [], overdue: [] };
+  for (const row of rows) {
+    row.bucket = bucketOf(row.sortInstant, nowMs);
+    groups[row.bucket].push(row);
+  }
+  const asc = (a, b) => new Date(a.sortInstant).getTime() - new Date(b.sortInstant).getTime();
+  groups.soon.sort(asc);
+  groups.later.sort(asc);
+  groups.overdue.sort(
+    (a, b) => new Date(b.sortInstant).getTime() - new Date(a.sortInstant).getTime()
+  );
+  return groups;
+}
