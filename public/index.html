@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>弱點處置期限倒數</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <h1>弱點處置期限倒數</h1>
+    <div class="header-meta">
+      <span id="last-sync">同步狀態載入中…</span>
+      <nav>
+        <a id="guideline-link" href="https://moda.gov.tw/ACS/operations/aisec/21256" target="_blank" rel="noopener">弱點處置期限評估指引</a>
+        <a id="nics-link" href="https://www.nics.nat.gov.tw/core_business/information_security_information_sharing/Vulnerability_Alert_Announcements/" target="_blank" rel="noopener">NICS 漏洞警訊公告</a>
+      </nav>
+    </div>
+    <p class="note">
+      期限依「各機關基於風險導向之弱點處置期限評估指引」：自知悉日次日起算日曆天，到期日 23:59:59（臺北時間），假日不順延；
+      公告指定期限優先於表一推估。知悉日預設為公告發布日，可於各項目中自行調整。
+    </p>
+  </header>
+
+  <section class="toolbar" aria-label="篩選與設定">
+    <input id="search" type="search" placeholder="搜尋 CVE 或公告標題…" aria-label="搜尋">
+    <label class="check"><input id="hide-done" type="checkbox" checked> 隱藏已完成／不受影響</label>
+    <span class="spacer"></span>
+    <button id="export-btn" type="button">匯出個人設定</button>
+    <button id="import-btn" type="button">匯入個人設定</button>
+    <input id="import-file" type="file" accept="application/json,.json" hidden>
+  </section>
+
+  <main id="cards" aria-live="polite"></main>
+
+  <footer>
+    <p>資料來源：國家資通安全研究院（NICS）漏洞警訊公告。本頁面為輔助工具，處置期限以公告與指引原文為準。</p>
+  </footer>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

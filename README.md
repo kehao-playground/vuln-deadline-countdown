@@ -1,0 +1,45 @@
+# 弱點處置期限倒數
+
+針對國家資通安全研究院（NICS）[漏洞警訊公告](https://www.nics.nat.gov.tw/core_business/information_security_information_sharing/Vulnerability_Alert_Announcements/)中每一則 CVE，依「[各機關基於風險導向之弱點處置期限評估指引](https://moda.gov.tw/ACS/operations/aisec/21256)」（115/11/6）顯示弱點處置期限的倒數計時網站。
+
+## 期限規則
+
+- 公告自 2026/11/16 起逐則列出【CVE 編號】、弱點處置期限（曝露／未曝露兩層，或指定期限）與評估指標（已知被利用、被自動化利用、遭利用後之影響）。
+- 期限自知悉日**次日**起算日曆天（行政程序法§48 II／民法§120 II），到期日 23:59:59 臺北時間（+08:00），假日不順延。
+- 知悉日預設為公告發布日（publishUp 之臺北日期），可在畫面上逐項調整。
+- 公告指定期限優先於表一推估；若公告值與表一推算不符，以公告為準並標示「與表一不符」。
+- 「待下次系統更新」無倒數，僅顯示標籤。
+- 公告未載明期限者，可自行填寫三項評估指標與曝露情形，依表一推算期限。
+
+## 個人狀態
+
+曝露情形、處置狀態、知悉日、自填指標皆存於瀏覽器 `localStorage`（鍵 `vdc:v1:state`），可匯出／匯入 JSON 檔。
+
+## 技術架構
+
+- Cloudflare Worker（TypeScript）+ D1 + Cron Trigger（每小時第 17 分同步）+ Workers Static Assets
+- 無前端框架、無打包器；`public/rules.js` 為 Worker 與瀏覽器共用的規則模組（表一、期限計算）
+
+## 本機開發
+
+```bash
+npm install
+npx wrangler d1 migrations apply DB --local   # 建立本機 D1 schema
+npm run dev                                    # http://localhost:8787（--test-scheduled）
+curl 'http://localhost:8787/__scheduled?cron=17+*+*+*+*'  # 手動觸發同步
+```
+
+- `npm run check`：TypeScript 檢查
+- `npm test`：vitest 單元測試（表一 16 列、期限計算、fixture 解析）
+
+## 部署
+
+```bash
+npx wrangler login                                # 若尚未登入
+npx wrangler d1 create vuln-deadline-db           # 建立正式 D1，記下 database_id
+# 將 database_id 填入 wrangler.jsonc 的 d1_databases
+npx wrangler d1 migrations apply vuln-deadline-db --remote
+npx wrangler deploy
+```
+
+部署後 Cron Trigger 每小時自動同步；亦可至 Cloudflare Dashboard 手動觸發。

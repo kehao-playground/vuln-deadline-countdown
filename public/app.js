@@ -1,0 +1,388 @@
+import {
+  deadlineInstant,
+  taipeiDateOf,
+  toTaipeiIso,
+  countdownParts,
+  countdownLevel,
+  table1,
+  taipeiToday,
+} from '/rules.js';
+
+const STATE_KEY = 'vdc:v1:state';
+const YN_OPTIONS = ['', '是', '否'];
+const IMPACT_OPTIONS = ['', '完全控制', '部分控制'];
+
+/** @type {Record<string, {exposure?:string, status?:string, awareDate?:string, indicators?:{kev:string,automatable:string,impact:string}}>} */
+let state = loadState();
+let items = [];
+let hideDone = true;
+let searchText = '';
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STATE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveState() {
+  localStorage.setItem(STATE_KEY, JSON.stringify(state));
+}
+
+function itemKey(item) {
+  return `${item.alias}|${item.cve ?? ''}`;
+}
+
+function getEntry(item) {
+  return state[itemKey(item)] ?? {};
+}
+
+function patchEntry(item, patch) {
+  const key = itemKey(item);
+  const cur = state[key] ?? {};
+  const next = { ...cur, ...patch };
+  for (const k of Object.keys(next)) {
+    if (next[k] === undefined || next[k] === '' || next[k] === null) delete next[k];
+  }
+  if (next.status === undefined) next.status = 'open';
+  if (next.exposure === undefined) next.exposure = 'unknown';
+  if (Object.keys(next).length <= 2 && next.status === 'open' && next.exposure === 'unknown') {
+    delete state[key];
+  } else {
+    state[key] = next;
+  }
+  saveState();
+}
+
+function defaultAwareDate(item) {
+  return item.publishedAt ? taipeiDateOf(item.publishedAt) : taipeiToday();
+}
+
+/** 項目在指定曝露情境下的期限資訊。 */
+function deadlineFor(item, entry, exposed) {
+  const aware = entry.awareDate || defaultAwareDate(item);
+  // 公告未載明期限：以使用者的指標經表一推估
+  if (item.parseStatus === 'no_deadline' || (!item.exposed && !item.unexposed && !item.specified)) {
+    const ind = entry.indicators;
+    if (!ind || !ind.kev || !ind.automatable || !ind.impact) return null;
+    const t = table1({
+      exposed,
+      kev: ind.kev === '是' ? 'Y' : 'N',
+      automatable: ind.automatable === '是' ? 'Y' : 'N',
+      impact: ind.impact,
+    });
+    if (!t) return null;
+    return { ...t, estimated: true, awareDate: aware, instant: deadlineInstant(aware, t.days) };
+  }
+  const side = exposed === 'Y' ? item.exposed : item.unexposed;
+  if (!side) return null;
+  return {
+    days: side.days,
+    label: side.label,
+    type: null,
+    estimated: false,
+    awareDate: aware,
+    instant: deadlineInstant(aware, side.days),
+  };
+}
+
+/** 有效期限（用於排序）：曝露未判定時取兩者較早；皆無期限回傳 null。 */
+function effectiveInstant(item, entry) {
+  if (item.specified) {
+    const aware = entry.awareDate || defaultAwareDate(item);
+    const side = item.exposed ?? item.unexposed;
+    return side ? deadlineInstant(aware, side.days) : null;
+  }
+  const candidates = [];
+  if (entry.exposure === 'exposed' || entry.exposure === 'unexposed') {
+    const d = deadlineFor(item, entry, entry.exposure === 'exposed' ? 'Y' : 'N');
+    if (d) candidates.push(d.instant);
+  } else {
+    for (const e of ['Y', 'N']) {
+      const d = deadlineFor(item, entry, e);
+      if (d) candidates.push(d.instant);
+    }
+  }
+  const valid = candidates.filter(Boolean).sort();
+  return valid[0] ?? null;
+}
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function fmtInstant(iso) {
+  if (!iso) return '';
+  return toTaipeiIso(iso).replace('T', ' ').replace('+08:00', '');
+}
+
+function countdownText(iso, now) {
+  const p = countdownParts(iso, now);
+  const base = `${p.days} 天 ${p.hms}`;
+  return p.overdue ? `已逾期 ${base}` : `剩 ${base}`;
+}
+
+function selectEl(options, current, onChange, labels) {
+  const sel = document.createElement('select');
+  for (const v of options) {
+    const o = document.createElement('option');
+    o.value = v;
+    o.textContent = labels?.[v] ?? (v === '' ? '（未填）' : v);
+    if (v === current) o.selected = true;
+    sel.appendChild(o);
+  }
+  sel.addEventListener('change', () => onChange(sel.value));
+  return sel;
+}
+
+function buildSideBlock(item, entry, exposed, labelText) {
+  const d = deadlineFor(item, entry, exposed);
+  const block = el('div', 'side');
+  block.appendChild(el('div', 'side-label', labelText));
+  if (!d) {
+    block.appendChild(el('div', 'countdown level-none', '無期限資料'));
+    return { block, instant: null };
+  }
+  if (d.instant === null) {
+    block.appendChild(el('div', 'countdown level-none', d.label));
+  } else {
+    const cd = el('div', 'countdown');
+    cd.dataset.instant = d.instant;
+    block.appendChild(cd);
+  }
+  const sub = el('div', 'deadline-abs');
+  if (d.instant) {
+    sub.textContent = `期限 ${fmtInstant(d.instant)}（知悉日 ${d.awareDate}）`;
+  } else {
+    sub.textContent = d.label;
+  }
+  if (d.estimated && d.type !== null) {
+    sub.textContent += `｜表一類型 ${d.type}`;
+  }
+  block.appendChild(sub);
+  return { block, instant: d.instant };
+}
+
+function renderCard(item) {
+  const entry = getEntry(item);
+  const card = el('article', 'card');
+
+  const head = el('div', 'card-head');
+  if (item.cve) {
+    const a = el('a', 'cve', item.cve);
+    a.href = `https://nvd.nist.gov/vuln/detail/${item.cve}`;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    head.appendChild(a);
+  } else {
+    head.appendChild(el('span', 'cve none', '無 CVE 編號'));
+  }
+  if (item.specified) head.appendChild(el('span', 'badge specified', '指定期限'));
+  if (item.tableMismatch) head.appendChild(el('span', 'badge mismatch', '與表一不符，以公告為準'));
+  if (item.parseStatus === 'no_deadline') head.appendChild(el('span', 'badge nodeadline', '公告未載明期限'));
+  if (item.parseStatus === 'error') head.appendChild(el('span', 'badge error', '解析失敗'));
+  card.appendChild(head);
+
+  const title = el('a', 'title', item.title);
+  title.href = item.url;
+  title.target = '_blank';
+  title.rel = 'noopener';
+  card.appendChild(title);
+  card.appendChild(el('div', 'published', `發布 ${fmtInstant(item.publishedAt)}`));
+
+  if (item.indicators) {
+    const chips = el('div', 'chips');
+    for (const [label, val] of [
+      ['已知被利用', item.indicators.kev],
+      ['被自動化利用', item.indicators.automatable],
+      ['遭利用後之影響', item.indicators.impact],
+    ]) {
+      if (val) chips.appendChild(el('span', 'chip', `${label}：${val}`));
+    }
+    card.appendChild(chips);
+  }
+
+  // 期限區塊
+  const sides = el('div', 'sides');
+  const instants = [];
+  if (item.specified) {
+    const { block, instant } = buildSideBlock(item, entry, 'Y', '指定期限');
+    sides.appendChild(block);
+    instants.push(instant);
+  } else if (entry.exposure === 'exposed') {
+    const { block, instant } = buildSideBlock(item, entry, 'Y', '曝露於公眾網路');
+    sides.appendChild(block);
+    instants.push(instant);
+  } else if (entry.exposure === 'unexposed') {
+    const { block, instant } = buildSideBlock(item, entry, 'N', '未曝露於公眾網路');
+    sides.appendChild(block);
+    instants.push(instant);
+  } else {
+    for (const [e, label] of [['Y', '曝露於公眾網路'], ['N', '未曝露於公眾網路']]) {
+      const { block, instant } = buildSideBlock(item, entry, e, label);
+      sides.appendChild(block);
+      instants.push(instant);
+    }
+  }
+  card.appendChild(sides);
+
+  // 控制區
+  const controls = el('div', 'controls');
+
+  const expWrap = el('label', 'ctl', '曝露情形 ');
+  expWrap.appendChild(
+    selectEl(
+      ['unknown', 'exposed', 'unexposed'],
+      entry.exposure ?? 'unknown',
+      (v) => { patchEntry(item, { exposure: v }); render(); },
+      { unknown: '未判定', exposed: '曝露於公眾網路', unexposed: '未曝露於公眾網路' }
+    )
+  );
+  controls.appendChild(expWrap);
+
+  const stWrap = el('label', 'ctl', '處置狀態 ');
+  stWrap.appendChild(
+    selectEl(
+      ['open', 'not_affected', 'done'],
+      entry.status ?? 'open',
+      (v) => { patchEntry(item, { status: v }); render(); },
+      { open: '處理中', not_affected: '不受影響', done: '已完成' }
+    )
+  );
+  controls.appendChild(stWrap);
+
+  const awareWrap = el('label', 'ctl', '知悉日 ');
+  const awareInput = document.createElement('input');
+  awareInput.type = 'date';
+  awareInput.value = entry.awareDate ?? defaultAwareDate(item);
+  awareInput.addEventListener('change', () => {
+    patchEntry(item, { awareDate: awareInput.value || undefined });
+    render();
+  });
+  awareWrap.appendChild(awareInput);
+  controls.appendChild(awareWrap);
+
+  // 公告未載明期限：讓使用者填評估指標
+  const needsIndicators = item.parseStatus === 'no_deadline';
+  if (needsIndicators) {
+    const ind = entry.indicators ?? {};
+    const mk = (label, key, options) => {
+      const wrap = el('label', 'ctl', `${label} `);
+      wrap.appendChild(
+        selectEl(options, ind[key] ?? '', (v) => {
+          const next = { ...(entry.indicators ?? {}), [key]: v };
+          patchEntry(item, { indicators: next });
+          render();
+        })
+      );
+      return wrap;
+    };
+    controls.appendChild(mk('已知被利用', 'kev', YN_OPTIONS));
+    controls.appendChild(mk('被自動化利用', 'automatable', YN_OPTIONS));
+    controls.appendChild(mk('遭利用後之影響', 'impact', IMPACT_OPTIONS));
+  }
+  card.appendChild(controls);
+
+  card.dataset.instant = instants.filter(Boolean).sort()[0] ?? '';
+  return card;
+}
+
+function render() {
+  const main = document.getElementById('cards');
+  main.textContent = '';
+  const q = searchText.trim().toLowerCase();
+  const visible = items
+    .map((item) => ({ item, entry: getEntry(item) }))
+    .filter(({ item, entry }) => {
+      if (hideDone && (entry.status === 'done' || entry.status === 'not_affected')) return false;
+      if (q) {
+        const hay = `${item.cve ?? ''} ${item.title}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      const ia = effectiveInstant(a.item, a.entry) ?? '9999';
+      const ib = effectiveInstant(b.item, b.entry) ?? '9999';
+      return ia.localeCompare(ib);
+    });
+  for (const { item } of visible) main.appendChild(renderCard(item));
+  if (visible.length === 0) main.appendChild(el('p', 'empty', '沒有符合條件的項目。'));
+  tick();
+}
+
+function tick() {
+  const now = Date.now();
+  for (const cd of document.querySelectorAll('.countdown[data-instant]')) {
+    const iso = cd.dataset.instant;
+    const p = countdownParts(iso, now);
+    cd.textContent = countdownText(iso, now);
+    cd.className = `countdown level-${countdownLevel(p.totalMs)}`;
+  }
+}
+
+function exportState() {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `vuln-deadline-state-${taipeiDateOf(Date.now())}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function importState(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const data = JSON.parse(String(reader.result));
+      if (typeof data !== 'object' || data === null || Array.isArray(data)) throw new Error('bad');
+      state = data;
+      saveState();
+      render();
+    } catch {
+      alert('匯入失敗：檔案格式不正確。');
+    }
+  };
+  reader.readAsText(file);
+}
+
+async function init() {
+  document.getElementById('hide-done').addEventListener('change', (e) => {
+    hideDone = e.target.checked;
+    render();
+  });
+  document.getElementById('search').addEventListener('input', (e) => {
+    searchText = e.target.value;
+    render();
+  });
+  document.getElementById('export-btn').addEventListener('click', exportState);
+  document.getElementById('import-btn').addEventListener('click', () => {
+    document.getElementById('import-file').click();
+  });
+  document.getElementById('import-file').addEventListener('change', (e) => {
+    if (e.target.files?.[0]) importState(e.target.files[0]);
+    e.target.value = '';
+  });
+
+  try {
+    const res = await fetch('/api/vulns');
+    const data = await res.json();
+    items = data.items ?? [];
+    document.getElementById('last-sync').textContent = data.lastSyncAt
+      ? `上次同步 ${fmtInstant(data.lastSyncAt)}${data.lastSyncError ? `（前次同步錯誤：${data.lastSyncError}）` : ''}`
+      : '尚未同步';
+    if (data.guidelineUrl) document.getElementById('guideline-link').href = data.guidelineUrl;
+    if (data.nicsListUrl) document.getElementById('nics-link').href = data.nicsListUrl;
+  } catch {
+    document.getElementById('last-sync').textContent = '無法載入資料';
+  }
+  render();
+  setInterval(tick, 1000);
+}
+
+init();

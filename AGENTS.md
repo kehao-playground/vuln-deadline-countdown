@@ -1,0 +1,31 @@
+# AGENTS.md
+
+NICS 漏洞警訊公告「弱點處置期限」倒數網站。Cloudflare Worker + D1 + Cron + Static Assets，全站臺灣正體中文（程式識別碼維持英文）。
+
+## 常用命令
+
+```bash
+npm install                                   # 安裝依賴（版本已鎖定）
+npm run dev                                   # wrangler dev --test-scheduled（localhost:8787）
+curl 'http://localhost:8787/__scheduled?cron=17+*+*+*+*'  # 觸發同步
+npm run check                                 # tsc --noEmit
+npm test                                      # vitest run
+npx wrangler types                            # 變更 wrangler.jsonc 後重新產生 Env 型別
+npx wrangler d1 migrations apply DB --local   # 套用本機 migration
+```
+
+## 架構重點
+
+- `public/rules.js`：表一查詢、期限計算、臺北時間工具的**單一事實來源**，Worker（`src/`）與瀏覽器（`app.js`）共用；改規則只改這支。
+- `src/parse.ts`：NICS `__NEXT_DATA__` 與公告內文解析，純函式。
+- `src/sync.ts`：cron 同步；錯誤逐則記 `parse_status='error'`，不中止整批。
+- `src/index.ts`：`/api/vulns`、`/api/health`；`wrangler.jsonc` 的 `run_worker_first` 讓 `/api/*` 以外路徑直接走靜態資產。
+- `migrations/`：D1 schema；`wrangler.jsonc` 的 `database_id` 為佔位值，部署時才填。
+- `test/fixtures/`：真實擷取的 NICS 頁面（list、Ivanti 兩層、Oracle 指定、Veeam 多 CVE、Brotli 無期限）。
+
+## 規則摘要
+
+- 期限 = 知悉日 + N 日當天 23:59:59.999 +08:00（日曆天、次日起算、假日不順延）。
+- 指定期限（specified）兩層存相同天數；「待下次系統更新」`days=NULL`。
+- 表一不符時 `table_mismatch=1`，顯示「與表一不符，以公告為準」。
+- 詳見 `README.md` 與 `public/rules.js` 註解。

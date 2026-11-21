@@ -1,0 +1,301 @@
+// NICS 漏洞警訊公告解析（純函式，可在 Node/vitest 與 Worker 內執行）
+import {
+  table1,
+  parseDeadlineLabel,
+  parsePublishUp,
+  parseListDate,
+} from '../public/rules.js';
+
+export const NICS_ORIGIN = 'https://www.nics.nat.gov.tw';
+export const LIST_PATH_PREFIX =
+  '/core_business/information_security_information_sharing/Vulnerability_Alert_Announcements/';
+export const LIST_TAG = '漏洞警訊公告';
+export const MIN_LIST_DATE = '2026-11-06';
+
+export interface ListedAnnouncement {
+  alias: string;
+  title: string;
+  link: string;
+  url: string;
+  date: string; // YYYY-MM-DD
+}
+
+export interface ListResult {
+  items: ListedAnnouncement[];
+  totalWalked: number;
+}
+
+export interface ParsedIndicators {
+  kev: string; // 是/否
+  automatable: string; // 是/否
+  impact: string; // 完全控制/部分控制
+}
+
+export interface DeadlineSide {
+  days: number | null;
+  label: string;
+}
+
+export interface ParsedCve {
+  cve: string;
+  specified: boolean;
+  exposed: DeadlineSide | null;
+  unexposed: DeadlineSide | null;
+  indicators: ParsedIndicators | null;
+  tableMismatch: boolean;
+}
+
+export interface ParsedDetail {
+  alias: string;
+  title: string;
+  publishUp: string | null; // ISO instant
+  status: 'ok' | 'no_deadline';
+  cves: ParsedCve[];
+}
+
+/** 取出 <script id="__NEXT_DATA__"> 內的 JSON，失敗回傳 null。 */
+export function extractNextData(html: string): unknown {
+  const m = html.match(
+    /<script[^>]*id=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/
+  );
+  if (!m) return null;
+  try {
+    return JSON.parse(m[1]);
+  } catch {
+    return null;
+  }
+}
+
+interface RawListItem {
+  label?: unknown;
+  link?: unknown;
+  date?: unknown;
+  tag?: unknown;
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null;
+}
+
+/** 遞迴走訪 __NEXT_DATA__，收集含 label/link/date 的物件。 */
+function walkListItems(node: unknown, out: RawListItem[]): void {
+  if (Array.isArray(node)) {
+    for (const v of node) walkListItems(v, out);
+    return;
+  }
+  if (isRecord(node)) {
+    if ('label' in node && 'link' in node && 'date' in node) {
+      out.push(node as RawListItem);
+    }
+    for (const v of Object.values(node)) walkListItems(v, out);
+  }
+}
+
+/**
+ * 由列表頁 __NEXT_DATA__ 取出符合條件的公告。
+ * 過濾：tag=漏洞警訊公告、link 位於公告路徑下、日期 >= 2026/11/06。
+ */
+export function listAnnouncements(nextData: unknown): ListResult {
+  const raw: RawListItem[] = [];
+  walkListItems(nextData, raw);
+  const items: ListedAnnouncement[] = [];
+  const seen = new Set<string>();
+  for (const r of raw) {
+    if (r.tag !== LIST_TAG) continue;
+    if (typeof r.link !== 'string' || !r.link.includes(LIST_PATH_PREFIX.replace(/\/$/, ''))) {
+      continue;
+    }
+    const date = parseListDate(typeof r.date === 'string' ? r.date : '');
+    if (!date || date < MIN_LIST_DATE) continue;
+    const alias = r.link.split('/').filter(Boolean).pop() || '';
+    if (!alias || seen.has(alias)) continue;
+    seen.add(alias);
+    items.push({
+      alias,
+      title: typeof r.label === 'string' ? r.label : '',
+      link: r.link,
+      url: NICS_ORIGIN + r.link,
+      date,
+    });
+  }
+  items.sort((a, b) => b.date.localeCompare(a.date));
+  return { items, totalWalked: raw.length };
+}
+
+const NAMED_ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+};
+
+/** 解碼具名基本實體與數值實體。 */
+export function decodeEntities(text: string): string {
+  return text.replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z]+);/g, (whole, body: string) => {
+    if (body[0] === '#') {
+      const code =
+        body[1] === 'x' || body[1] === 'X'
+          ? parseInt(body.slice(2), 16)
+          : parseInt(body.slice(1), 10);
+      return Number.isNaN(code) ? whole : String.fromCodePoint(code);
+    }
+    return NAMED_ENTITIES[body] ?? whole;
+  });
+}
+
+/** HTML → 純文字：<br>、</p> 換行，去除標籤，解碼實體。 */
+export function htmlToText(html: string): string {
+  let t = html.replace(/<br\s*\/?>/gi, '\n');
+  t = t.replace(/<\/p\s*>/gi, '\n');
+  t = t.replace(/<[^>]+>/g, '');
+  return decodeEntities(t);
+}
+
+const CVE_BLOCK_RE = /【(CVE-\d{4}-\d{4,})】/g;
+const TITLE_CVE_RE = /CVE-\d{4}-\d{4,}/g;
+
+function yn(value: string): 'Y' | 'N' | null {
+  const t = value.trim();
+  if (t === '是') return 'Y';
+  if (t === '否') return 'N';
+  return null;
+}
+
+function parseIndicators(block: string): ParsedIndicators | null {
+  const kev = block.match(/已知被利用\[([^\]]+)\]/);
+  const auto = block.match(/被自動化利用\[([^\]]+)\]/);
+  const impact = block.match(/遭利用後之影響\[([^\]]+)\]/);
+  if (!kev && !auto && !impact) return null;
+  return {
+    kev: kev ? kev[1].trim() : '',
+    automatable: auto ? auto[1].trim() : '',
+    impact: impact ? impact[1].trim() : '',
+  };
+}
+
+function parseTwoTier(block: string): { exposed: DeadlineSide; unexposed: DeadlineSide } | null {
+  const ex = block.match(/(?<!未)曝露於公眾網路\s*=>\s*([^|\n]+)/);
+  const un = block.match(/未曝露於公眾網路\s*=>\s*([^|\n]+)/);
+  if (!ex || !un) return null;
+  const exposed = parseDeadlineLabel(ex[1]);
+  const unexposed = parseDeadlineLabel(un[1]);
+  if (!exposed || !unexposed) return null;
+  return { exposed, unexposed };
+}
+
+function parseSpecified(block: string): DeadlineSide | null {
+  const m = block.match(/弱點處置期限[:：]\s*([^\n|]+)/);
+  if (!m) return null;
+  // 兩層格式的殘缺行（含「曝露於公眾網路」）不視為指定期限
+  if (/曝露於公眾網路/.test(m[1])) return null;
+  return parseDeadlineLabel(m[1]);
+}
+
+/**
+ * 解析公告內容文字為 CVE 期限清單。
+ * 以【CVE-xxxx-nnnn】切塊；只計入含期限或指標行的區塊；同 CVE 去重。
+ */
+export function parseCveBlocks(text: string): ParsedCve[] {
+  const matches = [...text.matchAll(CVE_BLOCK_RE)];
+  const out: ParsedCve[] = [];
+  const seen = new Set<string>();
+  for (let i = 0; i < matches.length; i++) {
+    const cve = matches[i][1];
+    if (seen.has(cve)) continue;
+    const start = matches[i].index! + matches[i][0].length;
+    const end = i + 1 < matches.length ? matches[i + 1].index! : text.length;
+    const block = text.slice(start, end);
+    const hasDeadline = /弱點處置期限/.test(block);
+    const indicators = parseIndicators(block);
+    if (!hasDeadline && !indicators) continue;
+    seen.add(cve);
+
+    let specified = false;
+    let exposed: DeadlineSide | null = null;
+    let unexposed: DeadlineSide | null = null;
+
+    const twoTier = parseTwoTier(block);
+    if (twoTier) {
+      exposed = twoTier.exposed;
+      unexposed = twoTier.unexposed;
+    } else {
+      const single = parseSpecified(block);
+      if (single) {
+        specified = true;
+        exposed = single;
+        unexposed = single;
+      }
+    }
+
+    let tableMismatch = false;
+    if (!specified && twoTier && indicators) {
+      const kev = yn(indicators.kev);
+      const auto = yn(indicators.automatable);
+      if (kev && auto && indicators.impact) {
+        const tY = table1({ exposed: 'Y', kev, automatable: auto, impact: indicators.impact });
+        const tN = table1({ exposed: 'N', kev, automatable: auto, impact: indicators.impact });
+        if (
+          (tY && tY.days !== exposed!.days) ||
+          (tN && tN.days !== unexposed!.days)
+        ) {
+          tableMismatch = true;
+        }
+      }
+    }
+
+    out.push({ cve, specified, exposed, unexposed, indicators, tableMismatch });
+  }
+  return out;
+}
+
+/** 從標題擷取 CVE 編號（去重）。 */
+export function titleCves(title: string): string[] {
+  return [...new Set(title.match(TITLE_CVE_RE) ?? [])];
+}
+
+/** 解析公告詳情頁 HTML。失敗（非預期結構）會拋出例外，由呼叫端記錄。 */
+export function parseDetail(html: string): ParsedDetail {
+  const nextData = extractNextData(html);
+  if (!isRecord(nextData)) throw new Error('缺少 __NEXT_DATA__');
+  const props = nextData['props'];
+  if (!isRecord(props) || !isRecord(props['pageProps']) || !isRecord(props['pageProps']['data'])) {
+    throw new Error('__NEXT_DATA__ 結構不符預期');
+  }
+  const data = props['pageProps']['data'] as Record<string, unknown>;
+  const head = isRecord(data['head']) ? (data['head'] as Record<string, unknown>) : {};
+  const alias = String(data['alias'] ?? '');
+  const title = String(head['title'] ?? '');
+  const publishUp = parsePublishUp(String(data['publishUp'] ?? ''));
+
+  const parts: string[] = [];
+  if (Array.isArray(data['content'])) {
+    for (const c of data['content']) {
+      if (isRecord(c) && isRecord(c['data'])) {
+        const code = (c['data'] as Record<string, unknown>)['code'];
+        if (typeof code === 'string' && code) parts.push(code);
+      }
+    }
+  }
+  const text = htmlToText(parts.join('\n'));
+
+  const cves = parseCveBlocks(text);
+  if (cves.length === 0) {
+    return {
+      alias,
+      title,
+      publishUp,
+      status: 'no_deadline',
+      cves: titleCves(title).map((cve) => ({
+        cve,
+        specified: false,
+        exposed: null,
+        unexposed: null,
+        indicators: null,
+        tableMismatch: false,
+      })),
+    };
+  }
+  return { alias, title, publishUp, status: 'ok', cves };
+}
