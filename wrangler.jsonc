@@ -4,6 +4,7 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-11-13",
   "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
@@ -14,8 +15,8 @@
     {
       "binding": "DB",
       "database_name": "vuln-deadline-db",
-      // 部署前請先 `wrangler d1 create vuln-deadline-db` 並填入實際 ID
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      // 由 `wrangler d1 create vuln-deadline-db` 建立（APAC）
+      "database_id": "59ec2fdd-ec2d-4534-8c81-6ae2be8a47cb",
       "migrations_dir": "./migrations"
     }
   ],
