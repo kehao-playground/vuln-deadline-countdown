@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { classify, matchesPrefs, TOPICS, OTHER_ID } from '../public/categories.js';
+import { classify, matchesPrefs, migratePrefs, TOPICS, OTHER_ID } from '../public/categories.js';
 import { extractNextData, walkAllListItems } from '../src/parse';
 import listFixture from './fixtures/page.html?raw';
 
@@ -15,10 +15,16 @@ describe('classify', () => {
     ['Broadcom VMWare存在高風險安全漏洞(CVE-2025-41244)，請儘速確認並進行修補', ['virt']],
     ['Cisco Secure FMC存在高風險安全漏洞(CVE-2025-20265)，請儘速確認並進行修補', ['firewall']],
     ['Google Chrome、Microsoft Edge及Brave瀏覽器存在高風險安全漏洞', ['browser']],
-    ['微軟釋出115年11月份安全性更新', ['windows', 'msapps']],
     ['Veeam Management Pack for Microsoft System Center存在3項高風險安全漏洞', ['backup']],
     ['Apache HTTP Server存在高風險安全漏洞(CVE-2026-119618)，請儘速確認並進行處置', ['webmw']],
-    ['Splunk Enterprise存在高風險安全漏洞', ['itops']],
+    ['Splunk Enterprise存在高風險安全漏洞', ['secprod']],
+    ['Trend Micro Apex One管理主控台存在高風險安全漏洞', ['secprod']],
+    ['Microsoft Office存在高風險安全漏洞', ['office']],
+    ['Nagios XI存在高風險安全漏洞', ['itops']],
+    ['Microsoft Microsoft 365 Apps for Enterprise\nMicrosoft Microsoft Office LTSC 2021', ['office']],
+    ['PHP Group PHP', ['php']],
+    ['Barracuda Networks Barracuda Email Security Gateway (ESG)', ['firewall']],
+    ['ivanti Endpoint Manager', ['itops']],
     ['115年第三季警訊漏洞風險預測報告', ['other']],
     ['葳橋資訊單一簽入暨電子目錄服務系統存在高風險安全漏洞', ['twvendor']],
     ['HPE之Networking Instant On無線基地台存在高風險安全漏洞', ['router']],
@@ -29,8 +35,20 @@ describe('classify', () => {
     });
   }
 
+  it('微軟每月安全更新 → windows + msserver + office（集合比對）', () => {
+    expect(new Set(classify('微軟釋出115年11月份安全性更新'))).toEqual(
+      new Set(['windows', 'msserver', 'office'])
+    );
+  });
+
+  it('Microsoft Exchange Server → msserver + mail（集合比對）', () => {
+    expect(new Set(classify('Microsoft Exchange Server存在高風險安全漏洞'))).toEqual(
+      new Set(['msserver', 'mail'])
+    );
+  });
+
   it('ISE 不比對到 Enterprise 內的子字串', () => {
-    expect(classify('Splunk Enterprise存在高風險安全漏洞')).toEqual(['itops']);
+    expect(classify('Splunk Enterprise存在高風險安全漏洞')).toEqual(['secprod']);
     expect(classify('ISE存在高風險安全漏洞')).toEqual(['firewall']);
     expect(classify('Enterprise存在高風險安全漏洞')).toEqual(['other']);
   });
@@ -58,9 +76,9 @@ describe('classify', () => {
   });
 
   it('classify 結果依 TOPICS 順序且去重', () => {
-    // windows pattern 與 msapps pattern 都命中 → 依 TOPIC_LIST 序（windows 在 msapps 前）
+    // windows → msserver → office 依 TOPIC_LIST 序
     const cats = classify('微軟釋出115年11月份安全性更新 Microsoft Office');
-    expect(cats).toEqual(['windows', 'msapps']);
+    expect(cats).toEqual(['windows', 'msserver', 'office']);
     expect(Object.keys(TOPICS)).toContain(cats[0]);
   });
 });
@@ -91,9 +109,30 @@ describe('matchesPrefs', () => {
     expect(matchesPrefs([], [])).toBe(false);
   });
   it('任一主題重疊 → 顯示', () => {
-    expect(matchesPrefs(['windows', 'msapps'], ['msapps', 'linux'])).toBe(true);
+    expect(matchesPrefs(['windows', 'office'], ['office', 'linux'])).toBe(true);
   });
   it('無重疊 → 隱藏', () => {
     expect(matchesPrefs(['php'], ['linux', 'k8s'])).toBe(false);
+  });
+});
+
+describe('migratePrefs', () => {
+  it('null → null', () => {
+    expect(migratePrefs(null)).toBeNull();
+    expect(migratePrefs(undefined)).toBeNull();
+  });
+  it('msapps → office + msserver', () => {
+    expect(migratePrefs(['msapps'])).toEqual(['office', 'msserver']);
+  });
+  it('itops → itops + secprod', () => {
+    expect(migratePrefs(['itops'])).toEqual(['itops', 'secprod']);
+  });
+  it('混合：舊 id 遷移、新 id 保留、未知 id 捨棄並去重', () => {
+    expect(migratePrefs(['msapps', 'itops', 'php', 'nonsense', 'office'])).toEqual([
+      'office', 'msserver', 'itops', 'secprod', 'php',
+    ]);
+  });
+  it('空陣列 → 空陣列', () => {
+    expect(migratePrefs([])).toEqual([]);
   });
 });

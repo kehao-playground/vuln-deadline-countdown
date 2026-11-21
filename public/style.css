@@ -361,3 +361,63 @@ footer {
   font-size: 0.8rem;
   text-align: center;
 }
+
+.statsbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  align-items: baseline;
+  padding: 6px 24px;
+  font-size: 0.82rem;
+  color: var(--muted);
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+}
+
+.stats-line { font-weight: 600; }
+
+.stats-details summary { cursor: pointer; color: #1d4ed8; }
+
+.stats-body {
+  padding: 10px 0;
+  max-width: 720px;
+}
+
+.stats-cov { margin: 4px 0; font-size: 0.85rem; }
+
+.stats-hist { display: grid; gap: 4px; margin: 8px 0; }
+.hist-row {
+  display: grid;
+  grid-template-columns: 140px 1fr 3em;
+  gap: 8px;
+  align-items: center;
+  font-size: 0.8rem;
+}
+.hist-bar {
+  height: 14px;
+  background: #eef2f7;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.hist-fill { height: 100%; background: #3b82f6; }
+.hist-count { text-align: right; color: var(--muted); }
+
+.stats-years {
+  border-collapse: collapse;
+  margin: 8px 0;
+  font-size: 0.82rem;
+}
+.stats-years th, .stats-years td {
+  border: 1px solid var(--line);
+  padding: 3px 12px;
+  text-align: right;
+}
+.stats-years th:first-child, .stats-years td:first-child { text-align: left; }
+
+.stats-note { font-size: 0.78rem; color: var(--muted); margin: 8px 0 0; }
+
+.cve-meta {
+  font-size: 0.78rem;
+  color: var(--muted);
+  margin-top: 2px;
+}

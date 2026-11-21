@@ -210,3 +210,30 @@ export function groupAndSort(rows, nowMs) {
   );
   return groups;
 }
+
+/**
+ * 時間差（日曆天）= NICS 首次公告日 − CVE 公開日（換算臺北日期）。
+ * @param {string|null|undefined} firstNicsDateYMD 'YYYY-MM-DD'
+ * @param {string|null|undefined} cvePublishedIso ISO instant
+ * @returns {number|null} 整數天數（可為負），任一缺失回傳 null
+ */
+export function gapDays(firstNicsDateYMD, cvePublishedIso) {
+  if (!firstNicsDateYMD || !cvePublishedIso) return null;
+  const a = Date.parse(`${firstNicsDateYMD}T00:00:00Z`);
+  const b = Date.parse(`${taipeiDateOf(cvePublishedIso)}T00:00:00Z`);
+  if (Number.isNaN(a) || Number.isNaN(b)) return null;
+  return Math.round((a - b) / 86400000);
+}
+
+/**
+ * 最早的非空 YMD；全空回傳 null。
+ * @param {...(string|null|undefined)} ymds
+ * @returns {string|null}
+ */
+export function earliestYMD(...ymds) {
+  let min = null;
+  for (const y of ymds) {
+    if (y && (min === null || y < min)) min = y;
+  }
+  return min;
+}

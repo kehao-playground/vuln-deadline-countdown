@@ -36,8 +36,8 @@ export const GROUPS = [
         terms: ['PostgreSQL', 'pgAdmin', 'MongoDB', 'MySQL', 'MariaDB', 'Redis', 'Elasticsearch', 'SQL Server', 'Oracle Database'],
         patterns: ['Oracle釋出.*安全性更新'],
       },
-      { id: 'devtools', label: '開發／CI 工具', terms: ['GitLab', 'Gitea', 'GitHub Enterprise', 'Jenkins', 'Visual Studio', 'JetBrains', 'TeamCity', 'Notepad++'] },
-      { id: 'cms', label: 'CMS／網站平台', terms: ['WordPress', 'Drupal', 'Joomla'] },
+      { id: 'devtools', label: '開發與 CI/CD 工具', terms: ['GitLab', 'Gitea', 'GitHub Enterprise', 'Jenkins', 'Visual Studio', 'JetBrains', 'TeamCity', 'Notepad++'] },
+      { id: 'cms', label: '網站內容管理（CMS）', terms: ['WordPress', 'Drupal', 'Joomla'] },
     ],
   },
   {
@@ -55,17 +55,18 @@ export const GROUPS = [
         patterns: ['(微軟|Microsoft)釋出.*安全性更新'],
       },
       {
-        id: 'msapps',
-        label: 'Microsoft 365／Office 伺服器',
-        terms: ['Exchange', 'SharePoint', 'Office', 'Outlook', 'Excel', 'Microsoft Word'],
+        id: 'msserver',
+        label: 'Exchange／SharePoint',
+        terms: ['Exchange', 'SharePoint'],
         patterns: ['(微軟|Microsoft)釋出.*安全性更新'],
       },
-      { id: 'itops', label: '維運／資安管理平台', terms: ['Splunk', 'Nagios', 'SolarWinds', 'Serv-U', 'Endpoint Manager', 'EPM', 'OneView', 'Integrated Management Controller', 'IMC', 'Smart Software Manager', 'License On-Prem', 'Apex One', 'Apex Central', 'ThreatSonar', 'BeyondTrust', 'Dell System Update', 'Ivanti Neurons', 'Catalyst Center', 'Secure Workload', 'MXview'] },
+      { id: 'itops', label: 'IT 維運管理', terms: ['Nagios', 'SolarWinds', 'Serv-U', 'Endpoint Manager', 'EPM', 'OneView', 'Integrated Management Controller', 'IMC', 'Smart Software Manager', 'License On-Prem', 'Dell System Update', 'Ivanti Neurons', 'Catalyst Center', 'MXview', 'Zabbix', 'Grafana', 'PRTG'] },
+      { id: 'mail', label: '郵件／通訊協作', terms: ['Zimbra', 'Exchange', 'Outlook', '郵件', 'NUMail', 'm@il', 'Webex', 'Unified Communications', '整合通訊', 'FreePBX', 'Meeting Management', 'SEG'] },
     ],
   },
   {
     id: 'network',
-    label: '網路與資安設備',
+    label: '網路與資安',
     topics: [
       {
         id: 'firewall',
@@ -73,15 +74,15 @@ export const GROUPS = [
         terms: ['Fortinet', 'SonicWall', 'SonicOS', 'Palo Alto', 'PAN-OS', 'GlobalProtect', 'Check Point', 'Sophos', 'WatchGuard', '防火牆', 'Firewall', 'ASA', 'FTD', 'FMC', 'NetScaler', 'Citrix ADC', 'BIG-IP', 'F5', 'Pulse Secure', 'Connect Secure', 'Ivanti Sentry', 'EPMM', 'Endpoint Manager Mobile', 'VPN', 'Barracuda', 'ISE', 'Identity Services Engine', 'Secure Email Gateway', 'SEG', 'SEWM', 'SMA', 'AsyncOS'],
         patterns: ['(?<![A-Za-z0-9])Forti[A-Za-z]+'],
       },
+      { id: 'secprod', label: '資安防護產品', terms: ['Splunk', 'Apex One', 'Apex Central', 'Trend Micro', '趨勢科技', 'ThreatSonar', 'BeyondTrust', 'Secure Workload', 'Defender', 'CrowdStrike', 'SentinelOne', 'Kaspersky', 'ESET', 'Symantec', 'McAfee', 'Trellix', 'FortiSIEM', 'FortiEDR', 'FortiSandbox'] },
       {
         id: 'router',
-        label: '路由器／交換器／無線',
+        label: '路由器／交換器／無線網路',
         terms: ['路由器', '交換器', '無線基地台', '無線網路控制器', 'RouterOS', 'MikroTik', 'DrayTek', 'DrayOS', 'IOS XE', 'IOS XR', 'Cisco IOS', 'Junos', 'Juniper', 'Aruba', 'ArubaOS', 'AOS-CX', 'AOS-10', 'AOS-8', 'SD-WAN', 'Instant On', 'Zyxel', 'D-Link', 'ASUS', 'TP-Link'],
         patterns: ['(?<![A-Za-z0-9])RV\\d{3}'],
       },
-      { id: 'nas', label: 'NAS／儲存設備', terms: ['NAS', 'QNAP', 'Synology', 'DSM', 'Asustor', 'Western Digital'] },
-      { id: 'iot', label: 'IoT／監控／工控／印表機', terms: ['IP Camera', '攝影機', '監控', 'Dahua', 'GeoVision', 'Digiever', 'Hikvision', 'Moxa', 'MOXA', '台達電', '研華', 'DIALink', 'WISE-DeviceOn', '印表機', '事務機', 'Justice AV'] },
-      { id: 'mail', label: '郵件／通訊協作', terms: ['Zimbra', 'Exchange', 'Outlook', '郵件', 'NUMail', 'm@il', 'Webex', 'Unified Communications', '整合通訊', 'FreePBX', 'Meeting Management', 'SEG'] },
+      { id: 'nas', label: 'NAS／網路儲存', terms: ['NAS', 'QNAP', 'Synology', 'DSM', 'Asustor', 'Western Digital'] },
+      { id: 'iot', label: '物聯網／監視器／工控／印表機', terms: ['IP Camera', '攝影機', '監控', 'Dahua', 'GeoVision', 'Digiever', 'Hikvision', 'Moxa', '台達電', '研華', 'DIALink', 'WISE-DeviceOn', '印表機', '事務機', 'Justice AV'] },
     ],
   },
   {
@@ -89,6 +90,12 @@ export const GROUPS = [
     label: '終端與桌面',
     topics: [
       { id: 'browser', label: '瀏覽器', terms: ['Chrome', 'Chromium', 'Edge', 'Firefox', 'Safari', 'Brave', 'Opera', 'Vivaldi', '瀏覽器'] },
+      {
+        id: 'office',
+        label: 'Office／Microsoft 365',
+        terms: ['Office', 'Excel', 'Outlook', 'Microsoft Word', 'PowerPoint', 'OneNote', 'Microsoft 365', 'Microsoft Teams'],
+        patterns: ['(微軟|Microsoft)釋出.*安全性更新'],
+      },
       { id: 'desktop', label: '桌面應用程式', terms: ['Acrobat', 'Adobe Reader', 'WinRAR', '7-Zip', 'Notepad++', 'Thunderbird', 'Zoom'] },
       { id: 'mobile', label: '行動裝置', terms: ['Android', 'iOS', 'iPadOS', '蘋果', 'iPhone'] },
     ],
@@ -113,11 +120,15 @@ export const TOPIC_LIST = GROUPS.flatMap((g) =>
 export const TOPICS = Object.fromEntries(TOPIC_LIST.map((t) => [t.id, { label: t.label, group: t.group }]));
 
 export const PRESETS = [
-  { id: 'all', label: '全部', categories: null },
-  { id: 'dev', label: '軟體工程師', categories: [...GROUPS[0].topics.map((t) => t.id), 'linux', 'k8s'] },
+  { id: 'all', label: '全部（資安窗口）', categories: null },
+  { id: 'dev', label: '軟體工程師', categories: ['java', 'php', 'go', 'nodejs', 'python', 'dotnet', 'webmw', 'database', 'devtools', 'cms'] },
   { id: 'lang', label: '只看程式語言', categories: ['java', 'php', 'go', 'nodejs', 'python', 'dotnet'] },
-  { id: 'platform', label: 'Platform Engineer', categories: ['linux', 'k8s', 'virt', 'backup', 'windows', 'itops', 'webmw', 'database'] },
-  { id: 'network', label: '網路工程師', categories: ['firewall', 'router', 'nas', 'iot', 'mail'] },
+  { id: 'platform', label: '平台工程師', categories: ['k8s', 'linux', 'devtools', 'virt', 'webmw', 'itops'] },
+  { id: 'sysadmin', label: '系統管理員', categories: ['linux', 'windows', 'virt', 'backup', 'database', 'webmw', 'msserver', 'nas', 'itops'] },
+  { id: 'network', label: '網路工程師', categories: ['firewall', 'router', 'nas', 'iot'] },
+  { id: 'security', label: '資安設備管理者', categories: ['firewall', 'secprod', 'mail'] },
+  { id: 'itsupport', label: '資訊室 IT 支援', categories: ['browser', 'desktop', 'mobile', 'windows', 'office'] },
+  { id: 'bizsys', label: '業務系統管理者', categories: ['twvendor', 'cms', 'webmw', 'database'] },
 ];
 
 function escapeRe(s) {
@@ -142,7 +153,8 @@ const MATCHERS = TOPIC_LIST.map((t) => {
 });
 
 /**
- * 分類文字（標題 + 影響平台）。回傳主題 id 陣列（TOPIC_LIST 序、去重），無命中回傳 ['other']。
+ * 分類文字（標題 + 影響平台 或 CVE 受影響產品清單）。
+ * 回傳主題 id 陣列（TOPIC_LIST 序、去重），無命中回傳 ['other']。
  * @param {string} text
  * @returns {string[]}
  */
@@ -169,4 +181,29 @@ export function classify(text) {
 export function matchesPrefs(itemCategories, selected) {
   if (selected === null || selected === undefined) return true;
   return (itemCategories ?? []).some((c) => selected.includes(c));
+}
+
+// 舊版分類 id → 拆分後的新 id
+const PREFS_MIGRATION = {
+  msapps: ['office', 'msserver'],
+  itops: ['itops', 'secprod'],
+};
+
+/**
+ * 遷移 localStorage 中的舊分類 id：msapps → office+msserver、itops → itops+secprod；
+ * 未知 id 捨棄；去重保留順序。null 輸入原樣回傳。
+ * @param {string[]|null|undefined} categories
+ * @returns {string[]|null}
+ */
+export function migratePrefs(categories) {
+  if (categories === null || categories === undefined) return null;
+  const valid = new Set([...Object.keys(TOPICS), OTHER_ID]);
+  const out = [];
+  for (const c of categories) {
+    const mapped = PREFS_MIGRATION[c] ?? [c];
+    for (const id of mapped) {
+      if (valid.has(id) && !out.includes(id)) out.push(id);
+    }
+  }
+  return out;
 }

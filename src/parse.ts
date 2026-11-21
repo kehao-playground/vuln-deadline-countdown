@@ -147,6 +147,50 @@ export function listAnnouncements(nextData: unknown): ListResult {
   return { items, totalWalked };
 }
 
+export interface FirstSeenRow {
+  cve: string;
+  firstNicsDate: string;
+  firstAlias: string;
+  firstTitle: string;
+  titleCount: number;
+}
+
+/**
+ * 由全部清單項目建立每個 CVE 的「NICS 首次公告」紀錄。
+ * first_nics_date = 出現該 CVE 的最小清單日期（同日取最先列出的 alias）；
+ * title_count = 標題含該 CVE 的公告數。僅採標題 CVE，日期無法解析的項目略過。
+ */
+export function buildFirstSeen(items: WalkedListItem[]): FirstSeenRow[] {
+  const byCve = new Map<string, FirstSeenRow & { order: number }>();
+  items.forEach((it, order) => {
+    const date = parseListDate(it.date);
+    if (!date) return;
+    const alias = it.link.split('/').filter(Boolean).pop() || '';
+    for (const cve of titleCves(it.title)) {
+      const cur = byCve.get(cve);
+      if (!cur) {
+        byCve.set(cve, {
+          cve,
+          firstNicsDate: date,
+          firstAlias: alias,
+          firstTitle: it.title,
+          titleCount: 1,
+          order,
+        });
+      } else {
+        cur.titleCount += 1;
+        if (date < cur.firstNicsDate) {
+          cur.firstNicsDate = date;
+          cur.firstAlias = alias;
+          cur.firstTitle = it.title;
+          cur.order = order;
+        }
+      }
+    }
+  });
+  return [...byCve.values()].map(({ order: _order, ...row }) => row);
+}
+
 const NAMED_ENTITIES: Record<string, string> = {
   amp: '&',
   lt: '<',

@@ -2,19 +2,27 @@
 import {
   extractNextData,
   listAnnouncements,
+  walkAllListItems,
+  buildFirstSeen,
   parseDetail,
   NICS_ORIGIN,
   LIST_PATH_PREFIX,
   type ListedAnnouncement,
   type ParsedDetail,
 } from './parse';
+import { parseCveRecord, type ParsedCveRecord } from './cve';
 import { taipeiDateOf, addDaysYMD, toTaipeiIso } from '../public/rules.js';
 
 const LIST_URL = NICS_ORIGIN + LIST_PATH_PREFIX;
 const USER_AGENT =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
-const MAX_DETAIL_FETCHES = 40;
+const MAX_DETAIL_FETCHES = 20;
 const REFETCH_WINDOW_DAYS = 10;
+const CVE_API_BASE = 'https://cveawg.mitre.org/api/cve/';
+const CVE_FETCH_BUDGET = 45; // Workers Free 單次 invoked subrequest 上限 50
+const NOT_FOUND_RETRY_MS = 24 * 3600 * 1000;
+const NOT_FOUND_MAX_AGE_DAYS = 60;
+const FIRST_SEEN_BATCH = 50;
 
 function log(event: string, fields: Record<string, unknown> = {}): void {
   console.log(JSON.stringify({ event, ts: new Date().toISOString(), ...fields }));
@@ -173,6 +181,27 @@ export async function runSync(env: Env): Promise<SyncSummary> {
         });
       }
     }
+
+    // 重建 cve_first_seen：全部清單項目標題中的 CVE → 最早公告日
+    const firstSeen = buildFirstSeen(walkAllListItems(nextData).items);
+    for (let i = 0; i < firstSeen.length; i += FIRST_SEEN_BATCH) {
+      await db.batch(
+        firstSeen.slice(i, i + FIRST_SEEN_BATCH).map((r) =>
+          db
+            .prepare(
+              `INSERT INTO cve_first_seen (cve, first_nics_date, first_alias, first_title, title_count)
+               VALUES (?1, ?2, ?3, ?4, ?5)
+               ON CONFLICT(cve) DO UPDATE SET
+                 first_nics_date=excluded.first_nics_date,
+                 first_alias=excluded.first_alias,
+                 first_title=excluded.first_title,
+                 title_count=excluded.title_count`
+            )
+            .bind(r.cve, r.firstNicsDate, r.firstAlias, r.firstTitle, r.titleCount)
+        )
+      );
+    }
+    log('sync.first_seen', { rows: firstSeen.length });
   } catch (err) {
     syncError = err instanceof Error ? err.message : String(err);
     log('sync.error', { error: syncError });
@@ -193,5 +222,126 @@ export async function runSync(env: Env): Promise<SyncSummary> {
       .bind(syncError),
   ]);
   log('sync.done', { ...summary, error: syncError });
+  return summary;
+}
+
+// ── CVE 紀錄抓取（*/10 cron）───────────────────────────────────────────
+
+export interface CveFetchSummary {
+  fetched: number;
+  ok: number;
+  notFound: number;
+  errors: number;
+  pendingLeft: number;
+}
+
+interface PendingRow {
+  cve: string;
+  status: string | null;
+  rec_fetched_at: string | null;
+  first_nics_date: string | null;
+  min_pub: string | null;
+  in_deadlines: number;
+}
+
+/**
+ * 每 10 分鐘抓 CVE 紀錄，單次最多 45 筆外部請求。
+ * 優先序：(1) cve_deadlines 中無 ok 紀錄者；(2) cve_first_seen 中無紀錄者（新→舊）。
+ * 重試：error 每輪重試；not_found 需 fetched_at 超過 24h 且首次公告於 60 天內；ok 不重抓。
+ */
+export async function runCveFetch(env: Env): Promise<CveFetchSummary> {
+  const db = env.DB;
+  const fetchedAt = new Date().toISOString();
+  const nowMs = Date.now();
+  const recentCutoff = addDaysYMD(taipeiDateOf(nowMs), -NOT_FOUND_MAX_AGE_DAYS);
+  const staleCutoffIso = new Date(nowMs - NOT_FOUND_RETRY_MS).toISOString();
+
+  const res = await db
+    .prepare(
+      `SELECT u.cve, r.status, r.fetched_at AS rec_fetched_at, fs.first_nics_date,
+         (SELECT MIN(a.published_at) FROM cve_deadlines cd
+           JOIN announcements a ON a.alias = cd.alias WHERE cd.cve = u.cve) AS min_pub,
+         EXISTS(SELECT 1 FROM cve_deadlines cd2 WHERE cd2.cve = u.cve) AS in_deadlines
+       FROM (SELECT cve FROM cve_deadlines UNION SELECT cve FROM cve_first_seen) u
+       LEFT JOIN cve_records r ON r.cve = u.cve
+       LEFT JOIN cve_first_seen fs ON fs.cve = u.cve`
+    )
+    .all<PendingRow>();
+
+  const pending = (res.results ?? []).filter((r) => {
+    if (r.status === null || r.status === 'error') return true;
+    if (r.status === 'not_found') {
+      const firstSeen = r.first_nics_date ?? (r.min_pub ? taipeiDateOf(r.min_pub) : null);
+      return (
+        r.rec_fetched_at !== null &&
+        r.rec_fetched_at < staleCutoffIso &&
+        firstSeen !== null &&
+        firstSeen >= recentCutoff
+      );
+    }
+    return false; // ok → 永不重抓
+  });
+  // in_deadlines=1 優先，其餘依 first_nics_date 新→舊
+  pending.sort(
+    (a, b) =>
+      b.in_deadlines - a.in_deadlines ||
+      (b.first_nics_date ?? '').localeCompare(a.first_nics_date ?? '') ||
+      a.cve.localeCompare(b.cve)
+  );
+
+  const targets = pending.slice(0, CVE_FETCH_BUDGET);
+  const summary: CveFetchSummary = { fetched: 0, ok: 0, notFound: 0, errors: 0, pendingLeft: 0 };
+
+  for (const t of targets) {
+    summary.fetched++;
+    let status: 'ok' | 'not_found' | 'error' = 'error';
+    let rec: ParsedCveRecord | null = null;
+    let errMsg: string | null = null;
+    try {
+      const resp = await fetch(CVE_API_BASE + t.cve, {
+        headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
+      });
+      if (resp.status === 404) {
+        status = 'not_found';
+      } else if (!resp.ok) {
+        errMsg = `HTTP ${resp.status}`;
+      } else {
+        rec = parseCveRecord(await resp.json());
+        status = 'ok';
+      }
+    } catch (err) {
+      errMsg = err instanceof Error ? err.message : String(err);
+    }
+    if (status === 'ok') summary.ok++;
+    else if (status === 'not_found') summary.notFound++;
+    else summary.errors++;
+
+    await db
+      .prepare(
+        `INSERT INTO cve_records
+           (cve, status, date_published, date_reserved, assigner, state, affected, error, fetched_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+         ON CONFLICT(cve) DO UPDATE SET
+           status=excluded.status, date_published=excluded.date_published,
+           date_reserved=excluded.date_reserved, assigner=excluded.assigner,
+           state=excluded.state, affected=excluded.affected,
+           error=excluded.error, fetched_at=excluded.fetched_at`
+      )
+      .bind(
+        t.cve,
+        status,
+        rec?.datePublished ?? null,
+        rec?.dateReserved ?? null,
+        rec?.assigner ?? null,
+        rec?.state ?? null,
+        rec ? JSON.stringify(rec.affected) : null,
+        errMsg,
+        fetchedAt
+      )
+      .run();
+  }
+
+  summary.pendingLeft = pending.length - targets.length;
+  log('cve.fetch.done', { ...summary });
   return summary;
 }

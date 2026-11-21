@@ -9,7 +9,7 @@ import {
   groupAndSort,
 } from '/rules.js';
 import { parseView, deadlineForView, migrateEntry, VIEW_LABELS, VIEW_SIDE_LABELS } from '/view.js';
-import { GROUPS, TOPICS, OTHER_ID, OTHER_LABEL, PRESETS, matchesPrefs } from '/categories.js';
+import { GROUPS, TOPICS, OTHER_ID, OTHER_LABEL, PRESETS, matchesPrefs, migratePrefs } from '/categories.js';
 
 const STATE_KEY = 'vdc:v1:state';
 const PREFS_KEY = 'vdc:v1:prefs';
@@ -26,7 +26,6 @@ let items = [];
 let view = parseView(location.search);
 let hideDone = true;
 let searchText = '';
-const VALID_CATEGORY_IDS = new Set([...Object.keys(TOPICS), OTHER_ID]);
 let prefs = loadPrefs();
 let showAll = false; // 「暫時顯示全部」session-only，不持久化
 
@@ -38,8 +37,8 @@ function loadPrefs() {
     if (data === null || typeof data !== 'object') return { categories: null };
     if (data.categories === null || data.categories === undefined) return { categories: null };
     if (!Array.isArray(data.categories)) return { categories: null };
-    // 忽略未知 id
-    return { categories: data.categories.filter((c) => VALID_CATEGORY_IDS.has(c)) };
+    // 舊 id 遷移（msapps→office+msserver、itops→itops+secprod）並忽略未知 id
+    return { categories: migratePrefs(data.categories) };
   } catch {
     return { categories: null };
   }
@@ -295,6 +294,27 @@ function renderCard(item, opts = {}) {
   card.appendChild(title);
   card.appendChild(el('div', 'published', `發布 ${fmtInstant(item.publishedAt)}`));
 
+  // CVE 公開 → NICS 首次公告 時間差
+  if (item.cve) {
+    const rec = item.cveRecord;
+    let text;
+    if (!rec || rec.status === 'error') {
+      text = 'CVE 公開日：尚未取得';
+    } else if (rec.status === 'not_found') {
+      text = 'CVE 公開日：查無資料';
+    } else if (rec.datePublished && item.firstNicsDate) {
+      const pub = taipeiDateOf(rec.datePublished);
+      const gap = item.gapDays;
+      const gapText = gap === null ? '' : gap < 0 ? `（NICS 早 ${-gap} 天）` : `（相差 ${gap} 天）`;
+      text = `CVE 公開 ${pub} → NICS 首次公告 ${item.firstNicsDate}${gapText}`;
+    } else if (rec.datePublished) {
+      text = `CVE 公開 ${taipeiDateOf(rec.datePublished)}`;
+    } else {
+      text = 'CVE 公開日：尚未取得';
+    }
+    card.appendChild(el('div', 'cve-meta', text));
+  }
+
   if (item.indicators) {
     const chips = el('div', 'chips');
     for (const [label, val] of [
@@ -543,9 +563,10 @@ async function init() {
   syncPrefsUI();
 
   try {
-    const res = await fetch('/api/vulns');
+    const [res, statsRes] = await Promise.all([fetch('/api/vulns'), fetch('/api/stats')]);
     const data = await res.json();
     items = data.items ?? [];
+    if (statsRes.ok) renderStats(await statsRes.json());
     document.getElementById('last-sync').textContent = data.lastSyncAt
       ? `上次同步 ${fmtInstant(data.lastSyncAt)}${data.lastSyncError ? `（前次同步錯誤：${data.lastSyncError}）` : ''}`
       : '尚未同步';
@@ -556,6 +577,62 @@ async function init() {
   }
   render();
   setInterval(tick, 1000);
+}
+
+/** 時間差統計區塊（/api/stats）。 */
+function renderStats(data) {
+  const s = data?.stats;
+  const line = document.getElementById('stats-line');
+  const body = document.getElementById('stats-body');
+  if (!s || !s.n) {
+    line.textContent = '時間差統計：尚無 CVE 紀錄資料';
+    return;
+  }
+  const fmt = (x) => (x === null || x === undefined ? '—' : x);
+  line.textContent =
+    `CVE 公開到 NICS 首次公告：中位數 ${fmt(s.median)} 天（P25–P75：${fmt(s.p25)}–${fmt(s.p75)} 天，n=${s.n}）`;
+
+  body.textContent = '';
+  const cov = data.coverage ?? {};
+  if (cov.pending > 0) {
+    body.appendChild(el('p', 'stats-cov', `已取得 ${cov.withRecord ?? 0}／${cov.total ?? 0} 個 CVE 紀錄（持續補齊中）`));
+  }
+
+  const maxCount = Math.max(1, ...(s.histogram ?? []).map((b) => b.count));
+  const hist = el('div', 'stats-hist');
+  for (const b of s.histogram ?? []) {
+    const row = el('div', 'hist-row');
+    row.appendChild(el('span', 'hist-label', b.label));
+    const bar = el('div', 'hist-bar');
+    const fill = el('div', 'hist-fill');
+    fill.style.width = `${(b.count / maxCount) * 100}%`;
+    bar.appendChild(fill);
+    row.appendChild(bar);
+    row.appendChild(el('span', 'hist-count', String(b.count)));
+    hist.appendChild(row);
+  }
+  body.appendChild(hist);
+
+  if (s.byYear?.length) {
+    const table = el('table', 'stats-years');
+    const thead = el('tr', '');
+    for (const h of ['年度', '筆數', '中位數（天）']) thead.appendChild(el('th', '', h));
+    table.appendChild(thead);
+    for (const y of s.byYear) {
+      const tr = el('tr', '');
+      tr.appendChild(el('td', '', y.year));
+      tr.appendChild(el('td', '', String(y.n)));
+      tr.appendChild(el('td', '', fmt(y.median)));
+      table.appendChild(tr);
+    }
+    body.appendChild(table);
+  }
+
+  body.appendChild(
+    el('p', 'stats-note',
+      `時間差＝NICS 首次公告日 − CVE 公開日（cve.org datePublished，換算臺北日期）；` +
+      `排除公開超過一年後才公告的舊 CVE（${s.excludedOld} 筆）。`)
+  );
 }
 
 init();
