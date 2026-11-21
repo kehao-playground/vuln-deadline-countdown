@@ -286,6 +286,27 @@ main {
 .badge.nodeadline { color: var(--gray); border-color: #d1d5db; background: #f9fafb; }
 .badge.error { color: var(--red); border-color: #fca5a5; background: #fef2f2; }
 
+/* 處置期限等級 badge（表一四種期限） */
+.tier {
+  font-size: 0.85rem;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 6px;
+  border: 2px solid transparent;
+  color: #fff;
+  white-space: nowrap;
+}
+.tier-d3 { background: #b91c1c; }
+.tier-d14 { background: #c2410c; }
+.tier-d60 { background: #1d4ed8; }
+.tier-next { background: #fff; color: #4b5563; border-color: #9ca3af; }
+.tier-custom { background: #6d28d9; }
+.tier.estimated { border-style: dashed; border-color: currentColor; background: #fff; }
+.tier-d3.estimated { color: #b91c1c; }
+.tier-d14.estimated { color: #c2410c; }
+.tier-d60.estimated { color: #1d4ed8; }
+.tier-custom.estimated { color: #6d28d9; }
+
 .title {
   display: block;
   color: var(--fg);

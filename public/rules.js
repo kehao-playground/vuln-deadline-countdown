@@ -237,3 +237,16 @@ export function earliestYMD(...ymds) {
   }
   return min;
 }
+
+/**
+ * 處置期限等級（表一的四種期限）：3 天、14 天、60 天、待下次系統更新；其他天數（指定期限）為 custom。
+ * @param {number|null|undefined} days null 表示待下次系統更新
+ * @returns {'d3'|'d14'|'d60'|'next'|'custom'}
+ */
+export function deadlineTier(days) {
+  if (days === null || days === undefined) return 'next';
+  if (days === 3) return 'd3';
+  if (days === 14) return 'd14';
+  if (days === 60) return 'd60';
+  return 'custom';
+}

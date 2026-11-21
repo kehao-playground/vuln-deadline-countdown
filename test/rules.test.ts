@@ -9,6 +9,7 @@ import {
   NEXT_UPDATE_LABEL,
   bucketOf,
   groupAndSort,
+  deadlineTier,
 } from '../public/rules.js';
 
 describe('表一查詢（16 列全測）', () => {
@@ -120,5 +121,18 @@ describe('臺北日期', () => {
     expect(taipeiDateOf('2026-11-18T06:07:44.000Z')).toBe('2026-11-18');
     expect(taipeiDateOf('2026-11-18T15:59:59.999Z')).toBe('2026-11-18');
     expect(taipeiDateOf('2026-11-18T16:00:00.000Z')).toBe('2026-11-19');
+  });
+});
+
+describe('deadlineTier', () => {
+  it('表一四種期限', () => {
+    expect(deadlineTier(3)).toBe('d3');
+    expect(deadlineTier(14)).toBe('d14');
+    expect(deadlineTier(60)).toBe('d60');
+    expect(deadlineTier(null)).toBe('next');
+    expect(deadlineTier(undefined)).toBe('next');
+  });
+  it('其他天數（指定期限）為 custom', () => {
+    expect(deadlineTier(7)).toBe('custom');
   });
 });

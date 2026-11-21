@@ -7,6 +7,7 @@ import {
   taipeiToday,
   bucketOf,
   groupAndSort,
+  deadlineTier,
 } from '/rules.js';
 import { parseView, deadlineForView, migrateEntry, VIEW_LABELS, VIEW_SIDE_LABELS } from '/view.js';
 import { GROUPS, TOPICS, OTHER_ID, OTHER_LABEL, PRESETS, matchesPrefs, migratePrefs } from '/categories.js';
@@ -264,6 +265,8 @@ function buildSideBlock(d, labelText) {
   return { block, instant: d.instant };
 }
 
+const NEXT_UPDATE_TIER_LABEL = '下次系統更新';
+
 function renderCard(item, opts = {}) {
   const { prominent = false, muted = false, sortInstant = null, bucket = 'none' } = opts;
   const entry = getEntry(item);
@@ -280,6 +283,14 @@ function renderCard(item, opts = {}) {
     head.appendChild(a);
   } else {
     head.appendChild(el('span', 'cve none', '無 CVE 編號'));
+  }
+  const d = deadlineForView(item, entry, view);
+  if (d) {
+    const tier = deadlineTier(d.days);
+    const tierText = tier === 'next' ? NEXT_UPDATE_TIER_LABEL : `${d.days} 天`;
+    const tierBadge = el('span', `tier tier-${tier}${d.estimated ? ' estimated' : ''}`, d.estimated ? `${tierText}（推估）` : tierText);
+    tierBadge.title = `處置期限等級：${tierText}（${d.sideLabel}）`;
+    head.appendChild(tierBadge);
   }
   if (item.specified) head.appendChild(el('span', 'badge specified', '指定期限'));
   if (item.tableMismatch) head.appendChild(el('span', 'badge mismatch', '與表一不符，以公告為準'));
@@ -336,7 +347,6 @@ function renderCard(item, opts = {}) {
   }
 
   // 期限區塊：只顯示目前檢視的一側
-  const d = deadlineForView(item, entry, view);
   const sides = el('div', 'sides');
   const fallbackLabel = item.specified ? '指定期限' : VIEW_SIDE_LABELS[view];
   const { block } = buildSideBlock(d, d?.sideLabel ?? fallbackLabel);
