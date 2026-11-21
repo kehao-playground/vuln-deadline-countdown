@@ -9,8 +9,10 @@ import {
   LIST_PATH_PREFIX,
   type ListedAnnouncement,
   type ParsedDetail,
+  type FirstSeenRow,
 } from './parse';
 import { parseCveRecord, type ParsedCveRecord } from './cve';
+import { writeSnapshot } from './snapshot';
 import { taipeiDateOf, addDaysYMD, toTaipeiIso } from '../public/rules.js';
 
 const LIST_URL = NICS_ORIGIN + LIST_PATH_PREFIX;
@@ -24,8 +26,33 @@ const NOT_FOUND_RETRY_MS = 24 * 3600 * 1000;
 const NOT_FOUND_MAX_AGE_DAYS = 60;
 const FIRST_SEEN_BATCH = 50;
 
+interface StoredFirstSeen {
+  cve: string;
+  first_nics_date: string;
+  first_alias: string | null;
+  first_title: string | null;
+  title_count: number;
+}
+
+export function selectChangedFirstSeen(rows: FirstSeenRow[], stored: StoredFirstSeen[]): FirstSeenRow[] {
+  const previous = new Map(stored.map((row) => [row.cve, row]));
+  return rows.filter((row) => {
+    const old = previous.get(row.cve);
+    return !old || old.first_nics_date !== row.firstNicsDate || old.first_alias !== row.firstAlias ||
+      old.first_title !== row.firstTitle || old.title_count !== row.titleCount;
+  });
+}
+
 function log(event: string, fields: Record<string, unknown> = {}): void {
   console.log(JSON.stringify({ event, ts: new Date().toISOString(), ...fields }));
+}
+
+async function refreshSnapshot(env: Env): Promise<void> {
+  try {
+    await writeSnapshot(env);
+  } catch (err) {
+    log('snapshot.error', { error: err instanceof Error ? err.message : String(err) });
+  }
 }
 
 async function fetchHtml(url: string): Promise<string> {
@@ -184,9 +211,13 @@ export async function runSync(env: Env): Promise<SyncSummary> {
 
     // 重建 cve_first_seen：全部清單項目標題中的 CVE → 最早公告日
     const firstSeen = buildFirstSeen(walkAllListItems(nextData).items);
-    for (let i = 0; i < firstSeen.length; i += FIRST_SEEN_BATCH) {
+    const storedFirstSeen = await db.prepare(
+      `SELECT cve, first_nics_date, first_alias, first_title, title_count FROM cve_first_seen`
+    ).all<StoredFirstSeen>();
+    const changed = selectChangedFirstSeen(firstSeen, storedFirstSeen.results);
+    for (let i = 0; i < changed.length; i += FIRST_SEEN_BATCH) {
       await db.batch(
-        firstSeen.slice(i, i + FIRST_SEEN_BATCH).map((r) =>
+        changed.slice(i, i + FIRST_SEEN_BATCH).map((r) =>
           db
             .prepare(
               `INSERT INTO cve_first_seen (cve, first_nics_date, first_alias, first_title, title_count)
@@ -201,26 +232,30 @@ export async function runSync(env: Env): Promise<SyncSummary> {
         )
       );
     }
-    log('sync.first_seen', { rows: firstSeen.length });
+    log('sync.first_seen', { rows: firstSeen.length, changed: changed.length });
   } catch (err) {
     syncError = err instanceof Error ? err.message : String(err);
     log('sync.error', { error: syncError });
   }
 
-  await db.batch([
-    db
-      .prepare(
-        `INSERT INTO meta (key, value) VALUES ('last_sync_at', ?1)
-         ON CONFLICT(key) DO UPDATE SET value=excluded.value`
-      )
-      .bind(fetchedAt),
-    db
-      .prepare(
-        `INSERT INTO meta (key, value) VALUES ('last_sync_error', ?1)
-         ON CONFLICT(key) DO UPDATE SET value=excluded.value`
-      )
-      .bind(syncError),
-  ]);
+  try {
+    await db.batch([
+      db
+        .prepare(
+          `INSERT INTO meta (key, value) VALUES ('last_sync_at', ?1)
+           ON CONFLICT(key) DO UPDATE SET value=excluded.value`
+        )
+        .bind(fetchedAt),
+      db
+        .prepare(
+          `INSERT INTO meta (key, value) VALUES ('last_sync_error', ?1)
+           ON CONFLICT(key) DO UPDATE SET value=excluded.value`
+        )
+        .bind(syncError),
+    ]);
+  } finally {
+    await refreshSnapshot(env);
+  }
   log('sync.done', { ...summary, error: syncError });
   return summary;
 }
@@ -235,6 +270,9 @@ export interface CveFetchSummary {
   pendingLeft: number;
 }
 
+interface DeadlineRow { cve: string; min_pub: string | null }
+interface FirstSeenDateRow { cve: string; first_nics_date: string }
+interface CveRecordStatusRow { cve: string; status: string; fetched_at: string | null }
 interface PendingRow {
   cve: string;
   status: string | null;
@@ -242,6 +280,39 @@ interface PendingRow {
   first_nics_date: string | null;
   min_pub: string | null;
   in_deadlines: number;
+}
+
+export function selectPendingCves(
+  deadlineRows: DeadlineRow[],
+  firstSeenRows: FirstSeenDateRow[],
+  recordRows: CveRecordStatusRow[],
+  nowMs: number
+): PendingRow[] {
+  const deadlines = new Map(deadlineRows.map((row) => [row.cve, row.min_pub]));
+  const firstSeen = new Map(firstSeenRows.map((row) => [row.cve, row.first_nics_date]));
+  const records = new Map(recordRows.map((row) => [row.cve, row]));
+  const recentCutoff = addDaysYMD(taipeiDateOf(nowMs), -NOT_FOUND_MAX_AGE_DAYS);
+  const staleCutoffIso = new Date(nowMs - NOT_FOUND_RETRY_MS).toISOString();
+  const universe = new Set([...deadlines.keys(), ...firstSeen.keys()]);
+  const pending: PendingRow[] = [];
+  for (const cve of universe) {
+    const record = records.get(cve);
+    const firstDate = firstSeen.get(cve) ?? null;
+    const minPub = deadlines.get(cve) ?? null;
+    const dateForRetry = firstDate ?? (minPub ? taipeiDateOf(minPub) : null);
+    if (record && record.status !== 'error' &&
+      !(record.status === 'not_found' && record.fetched_at !== null &&
+        record.fetched_at < staleCutoffIso && dateForRetry !== null && dateForRetry >= recentCutoff)) continue;
+    pending.push({
+      cve, status: record?.status ?? null, rec_fetched_at: record?.fetched_at ?? null,
+      first_nics_date: firstDate, min_pub: minPub, in_deadlines: deadlines.has(cve) ? 1 : 0,
+    });
+  }
+  return pending.sort((a, b) =>
+    b.in_deadlines - a.in_deadlines ||
+    (b.first_nics_date ?? '').localeCompare(a.first_nics_date ?? '') ||
+    a.cve.localeCompare(b.cve)
+  );
 }
 
 /**
@@ -253,92 +324,79 @@ export async function runCveFetch(env: Env): Promise<CveFetchSummary> {
   const db = env.DB;
   const fetchedAt = new Date().toISOString();
   const nowMs = Date.now();
-  const recentCutoff = addDaysYMD(taipeiDateOf(nowMs), -NOT_FOUND_MAX_AGE_DAYS);
-  const staleCutoffIso = new Date(nowMs - NOT_FOUND_RETRY_MS).toISOString();
-
-  const res = await db
-    .prepare(
-      `SELECT u.cve, r.status, r.fetched_at AS rec_fetched_at, fs.first_nics_date,
-         (SELECT MIN(a.published_at) FROM cve_deadlines cd
-           JOIN announcements a ON a.alias = cd.alias WHERE cd.cve = u.cve) AS min_pub,
-         EXISTS(SELECT 1 FROM cve_deadlines cd2 WHERE cd2.cve = u.cve) AS in_deadlines
-       FROM (SELECT cve FROM cve_deadlines UNION SELECT cve FROM cve_first_seen) u
-       LEFT JOIN cve_records r ON r.cve = u.cve
-       LEFT JOIN cve_first_seen fs ON fs.cve = u.cve`
-    )
-    .all<PendingRow>();
-
-  const pending = (res.results ?? []).filter((r) => {
-    if (r.status === null || r.status === 'error') return true;
-    if (r.status === 'not_found') {
-      const firstSeen = r.first_nics_date ?? (r.min_pub ? taipeiDateOf(r.min_pub) : null);
-      return (
-        r.rec_fetched_at !== null &&
-        r.rec_fetched_at < staleCutoffIso &&
-        firstSeen !== null &&
-        firstSeen >= recentCutoff
-      );
-    }
-    return false; // ok → 永不重抓
-  });
-  // in_deadlines=1 優先，其餘依 first_nics_date 新→舊
-  pending.sort(
-    (a, b) =>
-      b.in_deadlines - a.in_deadlines ||
-      (b.first_nics_date ?? '').localeCompare(a.first_nics_date ?? '') ||
-      a.cve.localeCompare(b.cve)
+  const [deadlines, firstSeen, records] = await db.batch<DeadlineRow | FirstSeenDateRow | CveRecordStatusRow>([
+    db.prepare(`SELECT cd.cve, MIN(a.published_at) AS min_pub
+      FROM cve_deadlines cd JOIN announcements a ON a.alias = cd.alias GROUP BY cd.cve`),
+    db.prepare(`SELECT cve, first_nics_date FROM cve_first_seen`),
+    db.prepare(`SELECT cve, status, fetched_at FROM cve_records`),
+  ]);
+  const pending = selectPendingCves(
+    deadlines.results as DeadlineRow[],
+    firstSeen.results as FirstSeenDateRow[],
+    records.results as CveRecordStatusRow[],
+    nowMs
   );
 
   const targets = pending.slice(0, CVE_FETCH_BUDGET);
   const summary: CveFetchSummary = { fetched: 0, ok: 0, notFound: 0, errors: 0, pendingLeft: 0 };
+  if (targets.length === 0) {
+    log('cve.fetch.done', { ...summary });
+    return summary;
+  }
 
-  for (const t of targets) {
-    summary.fetched++;
-    let status: 'ok' | 'not_found' | 'error' = 'error';
-    let rec: ParsedCveRecord | null = null;
-    let errMsg: string | null = null;
-    try {
-      const resp = await fetch(CVE_API_BASE + t.cve, {
-        headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
-      });
-      if (resp.status === 404) {
-        status = 'not_found';
-      } else if (!resp.ok) {
-        errMsg = `HTTP ${resp.status}`;
-      } else {
-        rec = parseCveRecord(await resp.json());
-        status = 'ok';
+  let wroteRecords = false;
+  try {
+    for (const t of targets) {
+      summary.fetched++;
+      let status: 'ok' | 'not_found' | 'error' = 'error';
+      let rec: ParsedCveRecord | null = null;
+      let errMsg: string | null = null;
+      try {
+        const resp = await fetch(CVE_API_BASE + t.cve, {
+          headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
+        });
+        if (resp.status === 404) {
+          status = 'not_found';
+        } else if (!resp.ok) {
+          errMsg = `HTTP ${resp.status}`;
+        } else {
+          rec = parseCveRecord(await resp.json());
+          status = 'ok';
+        }
+      } catch (err) {
+        errMsg = err instanceof Error ? err.message : String(err);
       }
-    } catch (err) {
-      errMsg = err instanceof Error ? err.message : String(err);
-    }
-    if (status === 'ok') summary.ok++;
-    else if (status === 'not_found') summary.notFound++;
-    else summary.errors++;
+      if (status === 'ok') summary.ok++;
+      else if (status === 'not_found') summary.notFound++;
+      else summary.errors++;
 
-    await db
-      .prepare(
-        `INSERT INTO cve_records
-           (cve, status, date_published, date_reserved, assigner, state, affected, error, fetched_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
-         ON CONFLICT(cve) DO UPDATE SET
-           status=excluded.status, date_published=excluded.date_published,
-           date_reserved=excluded.date_reserved, assigner=excluded.assigner,
-           state=excluded.state, affected=excluded.affected,
-           error=excluded.error, fetched_at=excluded.fetched_at`
-      )
-      .bind(
-        t.cve,
-        status,
-        rec?.datePublished ?? null,
-        rec?.dateReserved ?? null,
-        rec?.assigner ?? null,
-        rec?.state ?? null,
-        rec ? JSON.stringify(rec.affected) : null,
-        errMsg,
-        fetchedAt
-      )
-      .run();
+      await db
+        .prepare(
+          `INSERT INTO cve_records
+             (cve, status, date_published, date_reserved, assigner, state, affected, error, fetched_at)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+           ON CONFLICT(cve) DO UPDATE SET
+             status=excluded.status, date_published=excluded.date_published,
+             date_reserved=excluded.date_reserved, assigner=excluded.assigner,
+             state=excluded.state, affected=excluded.affected,
+             error=excluded.error, fetched_at=excluded.fetched_at`
+        )
+        .bind(
+          t.cve,
+          status,
+          rec?.datePublished ?? null,
+          rec?.dateReserved ?? null,
+          rec?.assigner ?? null,
+          rec?.state ?? null,
+          rec ? JSON.stringify(rec.affected) : null,
+          errMsg,
+          fetchedAt
+        )
+        .run();
+      wroteRecords = true;
+    }
+  } finally {
+    if (wroteRecords) await refreshSnapshot(env);
   }
 
   summary.pendingLeft = pending.length - targets.length;

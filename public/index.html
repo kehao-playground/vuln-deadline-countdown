@@ -1,67 +1,93 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-Hant-TW">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>弱點處置期限倒數</title>
-  <link rel="stylesheet" href="/style.css">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f8fafc">
+  <script>
+    (() => {
+      try {
+        const p = localStorage.getItem('vdc:v1:theme');
+        const dark = p === 'dark' || (p !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        document.querySelector('meta[name="color-scheme"]').content = dark ? 'dark' : 'light';
+        document.querySelector('meta[name="theme-color"]').content = dark ? '#0f172a' : '#f8fafc';
+      } catch (_) {}
+    })();
+  </script>
+  <title data-i18n="title"></title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%234338ca' d='M12 1 22 5v6c0 6-4 10-10 12C6 21 2 17 2 11V5z'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/app.css">
 </head>
 <body>
-  <header>
-    <h1>弱點處置期限倒數</h1>
-    <div class="header-meta">
-      <span id="last-sync">同步狀態載入中…</span>
-      <nav>
-        <a id="guideline-link" href="https://moda.gov.tw/ACS/operations/aisec/21256" target="_blank" rel="noopener">弱點處置期限評估指引</a>
-        <a id="nics-link" href="https://www.nics.nat.gov.tw/core_business/information_security_information_sharing/Vulnerability_Alert_Announcements/" target="_blank" rel="noopener">NICS 漏洞警訊公告</a>
-      </nav>
+  <header class="appbar">
+    <div class="appbar-inner">
+      <a class="brand" href="/" data-i18n-attr="aria-label:title">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><circle cx="12" cy="11" r="3"/><path d="M12 9.5v1.8l1.3.8"/></svg>
+        <span data-i18n="title"></span>
+      </a>
+      <div class="view-toggle join" role="group">
+        <button id="view-public" class="btn join-item" type="button" data-i18n="public"></button>
+        <button id="view-internal" class="btn join-item" type="button" data-i18n="internal" data-i18n-attr="title:internalDescription"></button>
+      </div>
+      <div class="header-actions">
+        <input id="search" class="input desktop-search" type="search" data-i18n-attr="placeholder:search,aria-label:search">
+        <button id="search-toggle" class="btn btn-ghost icon-button mobile-search" type="button" data-i18n-attr="aria-label:search" aria-expanded="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg>
+        </button>
+        <button id="language" class="btn btn-ghost language-button" type="button" data-i18n-attr="aria-label:languageAction"></button>
+        <details class="dropdown dropdown-end menu-dropdown">
+          <summary class="btn btn-ghost icon-button" data-i18n-attr="aria-label:menu"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></summary>
+          <div class="dropdown-content menu bg-base-100 rounded-box shadow-lg menu-content">
+            <span class="menu-heading" data-i18n="theme"></span>
+            <div class="join theme-controls">
+              <button type="button" class="btn join-item" data-theme-option="system" data-i18n="system"></button>
+              <button type="button" class="btn join-item" data-theme-option="light" data-i18n="light"></button>
+              <button type="button" class="btn join-item" data-theme-option="dark" data-i18n="dark"></button>
+            </div>
+            <button class="menu-item" id="method-open" type="button" data-i18n="methodology"></button>
+            <button class="menu-item" id="export-btn" type="button" data-i18n="export"></button>
+            <button class="menu-item" id="import-btn" type="button" data-i18n="import"></button>
+            <a class="menu-item" id="guideline-link" href="https://moda.gov.tw/ACS/operations/aisec/21256" target="_blank" rel="noopener" data-i18n="guideline"></a>
+            <a class="menu-item" id="nics-link" href="https://www.nics.nat.gov.tw/core_business/information_security_information_sharing/Vulnerability_Alert_Announcements/" target="_blank" rel="noopener" data-i18n="nics"></a>
+          </div>
+        </details>
+        <input id="import-file" type="file" accept="application/json,.json" hidden>
+      </div>
     </div>
-    <p class="note">
-      期限依「各機關基於風險導向之弱點處置期限評估指引」：自知悉日次日起算日曆天，到期日 23:59:59（臺北時間），假日不順延；
-      公告指定期限優先於表一推估。知悉日預設為公告發布日，可於各項目中自行調整。
-    </p>
+    <div id="search-row" class="search-row" hidden><input id="search-mobile" class="input" type="search" data-i18n-attr="placeholder:search,aria-label:search"></div>
   </header>
-
-  <div class="statsbar">
-    <span id="stats-line" class="stats-line"></span>
-    <details class="stats-details" id="stats-details">
-      <summary>時間差統計</summary>
-      <div id="stats-body" class="stats-body"></div>
-    </details>
-  </div>
-
-  <div class="viewbar">
-    <div class="view-toggle" role="group" aria-label="檢視模式">
-      <button id="view-public" type="button">曝露於公眾網路</button>
-      <button id="view-internal" type="button">內部網路（未曝露）</button>
+  <main class="page">
+    <section id="overview" class="overview"></section>
+    <div class="sync-line" id="last-sync"></div>
+    <div class="filter-row">
+      <button id="focus-open" class="btn btn-outline focus-button" type="button"></button>
+      <label class="hide-done"><input id="hide-done" type="checkbox" class="toggle toggle-primary" checked><span data-i18n="hideDone"></span></label>
     </div>
-    <p id="view-desc" class="view-desc"></p>
-  </div>
-
-  <div class="prefsbar">
-    <span class="prefs-label">關注範圍</span>
-    <div class="preset-row" id="preset-row"></div>
-    <details class="cat-details" id="cat-details">
-      <summary>自訂範圍…</summary>
-      <div id="cat-groups" class="cat-groups"></div>
+    <div id="focus-notice"></div>
+    <p id="titles-note" class="titles-note"></p>
+    <p id="result-count" class="sr-only" aria-live="polite"></p>
+    <div id="cards"></div>
+    <details id="statistics" class="stats-panel card bg-base-100">
+      <summary><span data-i18n="stats"></span><span id="stats-summary"></span></summary>
+      <div id="stats-body"></div>
     </details>
-  </div>
-
-  <section class="toolbar" aria-label="篩選與設定">
-    <input id="search" type="search" placeholder="搜尋 CVE 或公告標題…" aria-label="搜尋">
-    <label class="check"><input id="hide-done" type="checkbox" checked> 隱藏已完成／不受影響</label>
-    <span class="spacer"></span>
-    <button id="export-btn" type="button">匯出個人設定</button>
-    <button id="import-btn" type="button">匯入個人設定</button>
-    <input id="import-file" type="file" accept="application/json,.json" hidden>
-  </section>
-
-  <main id="cards" aria-live="polite"></main>
-
-  <footer>
-    <p>資料來源：國家資通安全研究院（NICS）漏洞警訊公告。本頁面為輔助工具，處置期限以公告與指引原文為準。</p>
-  </footer>
-
+  </main>
+  <footer class="footer-note" data-i18n="disclaimer"></footer>
+  <dialog id="focus-dialog" class="modal modal-bottom sm:modal-middle">
+    <div class="modal-box dialog-box"><div class="dialog-heading"><h2 data-i18n="focusTitle"></h2><button class="btn btn-ghost icon-button" type="button" data-close="focus-dialog" data-i18n-attr="aria-label:close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+      <div id="preset-row" class="preset-row"></div><div id="cat-groups" class="cat-groups"></div>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button data-i18n="close"></button></form>
+  </dialog>
+  <dialog id="method-dialog" class="modal modal-bottom sm:modal-middle">
+    <div class="modal-box dialog-box"><div class="dialog-heading"><h2 data-i18n="methodology"></h2><button class="btn btn-ghost icon-button" type="button" data-close="method-dialog" data-i18n-attr="aria-label:close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+      <ul class="method-list"><li data-i18n="method1"></li><li data-i18n="method2"></li><li data-i18n="method3"></li><li data-i18n="method4"></li></ul>
+      <div id="method-legend" class="legend"></div>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button data-i18n="close"></button></form>
+  </dialog>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

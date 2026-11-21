@@ -1,13 +1,13 @@
 // 「CVE 公開 → NICS 首次公告」時間差統計。Worker 與瀏覽器共用。
 
 const HISTOGRAM_BUCKETS = [
-  { label: '當天或 NICS 較早', min: -Infinity, max: 0 },
-  { label: '1–3 天', min: 1, max: 3 },
-  { label: '4–7 天', min: 4, max: 7 },
-  { label: '8–14 天', min: 8, max: 14 },
-  { label: '15–30 天', min: 15, max: 30 },
-  { label: '31–90 天', min: 31, max: 90 },
-  { label: '91–365 天', min: 91, max: 365 },
+  { key: 'le0', label: '當天或 NICS 較早', min: -Infinity, max: 0 },
+  { key: 'd1_3', label: '1–3 天', min: 1, max: 3 },
+  { key: 'd4_7', label: '4–7 天', min: 4, max: 7 },
+  { key: 'd8_14', label: '8–14 天', min: 8, max: 14 },
+  { key: 'd15_30', label: '15–30 天', min: 15, max: 30 },
+  { key: 'd31_90', label: '31–90 天', min: 31, max: 90 },
+  { key: 'd91_365', label: '91–365 天', min: 91, max: 365 },
 ];
 
 // 回報值四捨五入到小數第 2 位（1.75 須保留兩位）
@@ -33,7 +33,7 @@ function percentile(sorted, p) {
  * @param {{oldThresholdDays?: number}} opts
  * @returns {{excludedOld:number, n:number, min:number|null, max:number|null,
  *   median:number|null, p25:number|null, p75:number|null, p90:number|null,
- *   histogram:Array<{label:string,count:number}>,
+ *   histogram:Array<{key:string,label:string,count:number}>,
  *   byYear:Array<{year:string,n:number,median:number|null}>}}
  */
 export function gapStats(rows, { oldThresholdDays = 365 } = {}) {
@@ -47,6 +47,7 @@ export function gapStats(rows, { oldThresholdDays = 365 } = {}) {
   const n = sorted.length;
 
   const histogram = HISTOGRAM_BUCKETS.map((b) => ({
+    key: b.key,
     label: b.label,
     count: main.filter((r) => r.gap >= b.min && r.gap <= b.max).length,
   }));

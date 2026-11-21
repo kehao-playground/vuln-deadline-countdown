@@ -13,12 +13,12 @@
 
 ## 個人狀態
 
-曝露情形、處置狀態、知悉日、自填指標皆存於瀏覽器 `localStorage`（鍵 `vdc:v1:state`），可匯出／匯入 JSON 檔。
+知悉日、自填指標及各檢視的處置狀態存於瀏覽器 `localStorage`（鍵 `vdc:v1:state`），可匯出／匯入 JSON 檔。關注範圍、語言與主題偏好亦保存在本機；曝露檢視由網址指定，不會持久化。
 
 ## 技術架構
 
-- Cloudflare Worker（TypeScript）+ D1 + Cron Trigger（每小時第 17 分同步）+ Workers Static Assets
-- 無前端框架、無打包器；`public/rules.js` 為 Worker 與瀏覽器共用的規則模組（表一、期限計算）
+- Cloudflare Worker（TypeScript）+ D1 + Cron Trigger + Workers Static Assets；同步後建立快照，由 Cache API 快取 API 回應。
+- 原生 JavaScript 模組與 Tailwind CSS v4／daisyUI；`public/rules.js` 為 Worker 與瀏覽器共用的規則模組（表一、期限計算）。
 
 ## 本機開發
 
@@ -30,6 +30,7 @@ curl 'http://localhost:8787/__scheduled?cron=17+*+*+*+*'  # 手動觸發同步
 ```
 
 - `npm run check`：TypeScript 檢查
+- `npm run build:css`：編譯 CSS（Wrangler 建置時也會執行）
 - `npm test`：vitest 單元測試（表一 16 列、期限計算、fixture 解析）
 
 ## 部署

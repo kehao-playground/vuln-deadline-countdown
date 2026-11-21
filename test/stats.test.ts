@@ -59,6 +59,7 @@ describe('gapStats', () => {
 
   it('histogram 邊界值分桶', () => {
     const s = gapStats([0, 1, 3, 4, 7, 8, 14, 15, 30, 31, 90, 91, 365]);
+    expect(s.histogram.map((b) => b.key)).toEqual(['le0', 'd1_3', 'd4_7', 'd8_14', 'd15_30', 'd31_90', 'd91_365']);
     const byLabel = Object.fromEntries(s.histogram.map((b) => [b.label, b.count]));
     expect(byLabel['當天或 NICS 較早']).toBe(1); // 0
     expect(byLabel['1–3 天']).toBe(2); // 1, 3

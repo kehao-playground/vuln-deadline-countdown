@@ -1,12 +1,13 @@
 # AGENTS.md
 
-NICS 漏洞警訊公告「弱點處置期限」倒數網站。Cloudflare Worker + D1 + Cron + Static Assets，全站臺灣正體中文（程式識別碼維持英文）。
+NICS 漏洞警訊公告「弱點處置期限」倒數網站。Cloudflare Worker + D1 + Cron + Static Assets，介面支援臺灣正體中文與英文（程式識別碼維持英文）。
 
 ## 常用命令
 
 ```bash
 npm install                                   # 安裝依賴（版本已鎖定）
 npm run dev                                   # wrangler dev --test-scheduled（localhost:8787）
+npm run build:css                             # 編譯 Tailwind CSS 與 daisyUI
 curl 'http://localhost:8787/__scheduled?cron=17+*+*+*+*'  # 觸發同步
 npm run check                                 # tsc --noEmit
 npm test                                      # vitest run
@@ -19,8 +20,10 @@ npx wrangler d1 migrations apply DB --local   # 套用本機 migration
 - `public/rules.js`：表一查詢、期限計算、臺北時間工具的**單一事實來源**，Worker（`src/`）與瀏覽器（`app.js`）共用；改規則只改這支。
 - `src/parse.ts`：NICS `__NEXT_DATA__` 與公告內文解析，純函式。
 - `src/sync.ts`：cron 同步；錯誤逐則記 `parse_status='error'`，不中止整批。
-- `src/index.ts`：`/api/vulns`、`/api/health`；`wrangler.jsonc` 的 `run_worker_first` 讓 `/api/*` 以外路徑直接走靜態資產。
-- `migrations/`：D1 schema；`wrangler.jsonc` 的 `database_id` 為佔位值，部署時才填。
+- `src/snapshot.ts`：同步後建立 D1 快照，`/api/data`、`/api/vulns`、`/api/stats` 共用。
+- `src/index.ts`：API 與 Cache API；`wrangler.jsonc` 的 `run_worker_first` 讓 `/api/*` 以外路徑直接走靜態資產。
+- `styles/app.css`：Tailwind CSS／daisyUI 原始碼；Wrangler 自訂建置產生 `public/app.css`。
+- `migrations/`：D1 schema；資料庫綁定設定於 `wrangler.jsonc`。
 - `test/fixtures/`：真實擷取的 NICS 頁面（list、Ivanti 兩層、Oracle 指定、Veeam 多 CVE、Brotli 無期限）。
 
 ## 規則摘要
