@@ -19,14 +19,14 @@ export function patchCountdown(card, now = Date.now()) {
   countdown.textContent = formatCountdown(countdownParts(instant, now), getLang());
   card.classList.toggle('urgent', color === 'red');
 }
-function gapLine(item) {
+export function gapLine(item) {
   const record = item.cveRecord;
   if (!record || record.status === 'error') return t('cvePending');
   if (record.status === 'not_found') return t('cveMissing');
   if (!record.datePublished) return t('cvePending');
   const published = taipeiDateOf(record.datePublished);
   if (!item.firstNicsDate || item.gapDays == null) return t('cvePublished', { published });
-  return t(item.gapDays < 0 ? 'cveEarly' : 'cveGap', {
+  return t(item.gapDays < 0 ? 'cveEarly' : item.gapDays === 0 ? 'cveSame' : 'cveGap', {
     published, first: item.firstNicsDate, gap: Math.abs(item.gapDays),
   });
 }

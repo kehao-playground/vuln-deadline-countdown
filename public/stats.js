@@ -1,7 +1,7 @@
-// 「CVE 公開 → NICS 首次公告」時間差統計。Worker 與瀏覽器共用。
+// 「CVE 紀錄發布 → NICS 首次公告」時間差統計。Worker 與瀏覽器共用。
 
 const HISTOGRAM_BUCKETS = [
-  { key: 'le0', label: '當天或 NICS 較早', min: -Infinity, max: 0 },
+  { key: 'd0', label: '同日', min: 0, max: 0 },
   { key: 'd1_3', label: '1–3 天', min: 1, max: 3 },
   { key: 'd4_7', label: '4–7 天', min: 4, max: 7 },
   { key: 'd8_14', label: '8–14 天', min: 8, max: 14 },
@@ -31,10 +31,10 @@ function percentile(sorted, p) {
  * @param {Array<number|{gap:number, year?:number|string}>} rows gap 天數（可為負）；
  *   物件列另帶 year（firstNicsDate 的年份）供 byYear 分組
  * @param {{oldThresholdDays?: number}} opts
- * @returns {{excludedOld:number, n:number, min:number|null, max:number|null,
+ * @returns {{excludedOld:number, recordLater:number, n:number, min:number|null, max:number|null,
  *   median:number|null, p25:number|null, p75:number|null, p90:number|null,
  *   histogram:Array<{key:string,label:string,count:number}>,
- *   byYear:Array<{year:string,n:number,median:number|null}>}}
+ *   byYear:Array<{year:string,n:number,median:number|null,recordLater:number}>}}
  */
 export function gapStats(rows, { oldThresholdDays = 365 } = {}) {
   const entries = (rows ?? [])
@@ -42,7 +42,8 @@ export function gapStats(rows, { oldThresholdDays = 365 } = {}) {
     .filter((r) => r && typeof r.gap === 'number' && Number.isFinite(r.gap));
 
   const old = entries.filter((r) => r.gap > oldThresholdDays);
-  const main = entries.filter((r) => r.gap <= oldThresholdDays);
+  const later = entries.filter((r) => r.gap <= oldThresholdDays && r.gap < 0);
+  const main = entries.filter((r) => r.gap >= 0 && r.gap <= oldThresholdDays);
   const sorted = main.map((r) => r.gap).sort((a, b) => a - b);
   const n = sorted.length;
 
@@ -53,19 +54,22 @@ export function gapStats(rows, { oldThresholdDays = 365 } = {}) {
   }));
 
   const byYearMap = new Map();
-  for (const r of main) {
+  for (const r of [...main, ...later]) {
     if (r.year === undefined || r.year === null) continue;
     const y = String(r.year);
-    if (!byYearMap.has(y)) byYearMap.set(y, []);
-    byYearMap.get(y).push(r.gap);
+    if (!byYearMap.has(y)) byYearMap.set(y, { gaps: [], recordLater: 0 });
+    if (r.gap < 0) byYearMap.get(y).recordLater++;
+    else byYearMap.get(y).gaps.push(r.gap);
   }
   const byYear = [...byYearMap.keys()].sort().map((year) => {
-    const gaps = byYearMap.get(year).slice().sort((a, b) => a - b);
-    return { year, n: gaps.length, median: percentile(gaps, 0.5) };
+    const group = byYearMap.get(year);
+    const gaps = group.gaps.slice().sort((a, b) => a - b);
+    return { year, n: gaps.length, median: percentile(gaps, 0.5), recordLater: group.recordLater };
   });
 
   return {
     excludedOld: old.length,
+    recordLater: later.length,
     n,
     min: n ? sorted[0] : null,
     max: n ? sorted[n - 1] : null,

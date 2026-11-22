@@ -1,5 +1,5 @@
 import { runSync, runCveFetch } from './sync';
-import { readSnapshot } from './snapshot';
+import { readSnapshot, SNAPSHOT_VERSION } from './snapshot';
 
 function json(data: unknown, init: ResponseInit = {}): Response {
   const headers = new Headers(init.headers);
@@ -16,7 +16,7 @@ export default {
         if (request.method !== 'GET' && request.method !== 'HEAD') {
           return json({ error: 'method_not_allowed' }, { status: 405, headers: { allow: 'GET, HEAD' } });
         }
-        const key = new Request(url.origin + url.pathname);
+        const key = new Request(`${url.origin}${url.pathname}?v=${SNAPSHOT_VERSION}`);
         const cached = await caches.default.match(key);
         if (cached) {
           const headers = new Headers(cached.headers);

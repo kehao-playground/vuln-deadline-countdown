@@ -124,8 +124,8 @@ button, a, input, select, summary { outline-offset: 3px; }
 .hist-row { display: grid; grid-template-columns: minmax(110px, 170px) minmax(0,1fr) 36px; gap: 8px; align-items: center; margin: 7px 0; }
 .hist-bar { background: var(--color-base-200); height: 10px; border-radius: 9px; overflow: hidden; }
 .hist-fill { background: var(--color-primary); height: 100%; }
-.stats-table { border-collapse: collapse; margin: 16px 0; }
-.stats-table th, .stats-table td { border-bottom: 1px solid var(--color-base-300); padding: 6px 16px 6px 0; text-align: left; }
+.stats-table { width: 100%; table-layout: fixed; border-collapse: collapse; margin: 16px 0; }
+.stats-table th, .stats-table td { border-bottom: 1px solid var(--color-base-300); padding: 6px 8px 6px 0; text-align: left; overflow-wrap: anywhere; }
 .footer-note { max-width: 1600px; margin: auto; padding: 0 32px 36px; color: var(--muted); font-size: .75rem; }
 .dialog-box { max-width: 760px; max-height: 85vh; }
 .dialog-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; font-size: 1.15rem; font-weight: 750; }

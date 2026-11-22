@@ -6,10 +6,10 @@ describe('gapDays', () => {
   it('同日曆天計算', () => {
     expect(gapDays('2026-11-18', '2026-11-10T15:28:19.820Z')).toBe(8);
   });
-  it('CVE 公開日換算臺北日期（UTC 16:30 → 臺北次日）', () => {
+  it('CVE 紀錄發布日換算臺北日期（UTC 16:30 → 臺北次日）', () => {
     expect(gapDays('2026-11-18', '2026-11-10T16:30:00Z')).toBe(7);
   });
-  it('NICS 早於 CVE 公開日 → 負數', () => {
+  it('NICS 早於 CVE 紀錄發布日 → 負數', () => {
     expect(gapDays('2026-11-05', '2026-11-10T00:00:00Z')).toBe(-5);
   });
   it('任一缺失 → null', () => {
@@ -59,9 +59,9 @@ describe('gapStats', () => {
 
   it('histogram 邊界值分桶', () => {
     const s = gapStats([0, 1, 3, 4, 7, 8, 14, 15, 30, 31, 90, 91, 365]);
-    expect(s.histogram.map((b) => b.key)).toEqual(['le0', 'd1_3', 'd4_7', 'd8_14', 'd15_30', 'd31_90', 'd91_365']);
+    expect(s.histogram.map((b) => b.key)).toEqual(['d0', 'd1_3', 'd4_7', 'd8_14', 'd15_30', 'd31_90', 'd91_365']);
     const byLabel = Object.fromEntries(s.histogram.map((b) => [b.label, b.count]));
-    expect(byLabel['當天或 NICS 較早']).toBe(1); // 0
+    expect(byLabel['同日']).toBe(1); // 0
     expect(byLabel['1–3 天']).toBe(2); // 1, 3
     expect(byLabel['4–7 天']).toBe(2); // 4, 7
     expect(byLabel['8–14 天']).toBe(2); // 8, 14
@@ -80,9 +80,26 @@ describe('gapStats', () => {
       { gap: 30, year: '2026' },
     ]);
     expect(s.byYear).toEqual([
-      { year: '2025', n: 2, median: 10 },
-      { year: '2026', n: 3, median: 20 },
+      { year: '2025', n: 2, median: 10, recordLater: 0 },
+      { year: '2026', n: 3, median: 20, recordLater: 0 },
     ]);
+  });
+
+  it('排除負數後 [0,2,4,6]：P25=0+0.75×2=1.5，P75=4+0.25×2=4.5', () => {
+    const s = gapStats([-741, -1, 0, 2, 4, 6, 400]);
+    expect(s).toMatchObject({ n: 4, min: 0, max: 6, median: 3, p25: 1.5, p75: 4.5, p90: 5.4, recordLater: 2, excludedOld: 1 });
+    expect(s.histogram.map((bucket) => bucket.count)).toEqual([1, 1, 2, 0, 0, 0, 0]);
+  });
+
+  it('僅負數的年份仍顯示，舊資料不列入年份', () => {
+    const s = gapStats([{ gap: -741, year: 2023 }, { gap: -1, year: 2023 }, { gap: -2, year: 2024 },
+      { gap: 0, year: 2024 }, { gap: 2, year: 2024 }, { gap: 400, year: 2022 }]);
+    expect(s.byYear).toEqual([
+      { year: '2023', n: 0, median: null, recordLater: 2 },
+      { year: '2024', n: 2, median: 1, recordLater: 1 },
+    ]);
+    expect(s.recordLater).toBe(3);
+    expect(s.excludedOld).toBe(1);
   });
 
   it('空輸入 → n 0、統計 null', () => {

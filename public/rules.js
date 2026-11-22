@@ -212,7 +212,7 @@ export function groupAndSort(rows, nowMs) {
 }
 
 /**
- * 時間差（日曆天）= NICS 首次公告日 − CVE 公開日（換算臺北日期）。
+ * 時間差（日曆天）= NICS 首次公告日 − CVE 紀錄發布日（換算臺北日期）。
  * @param {string|null|undefined} firstNicsDateYMD 'YYYY-MM-DD'
  * @param {string|null|undefined} cvePublishedIso ISO instant
  * @returns {number|null} 整數天數（可為負），任一缺失回傳 null

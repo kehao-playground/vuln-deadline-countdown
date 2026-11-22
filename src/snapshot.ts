@@ -2,6 +2,8 @@ import { GUIDELINE_URL, NICS_LIST_URL, taipeiDateOf, gapDays, earliestYMD } from
 import { classify } from '../public/categories.js';
 import { gapStats } from '../public/stats.js';
 
+export const SNAPSHOT_VERSION = 2;
+
 interface Announcement {
   alias: string;
   title: string;
@@ -160,10 +162,17 @@ export async function buildSnapshot(db: D1Database) {
 }
 
 export async function writeSnapshot(env: Env) {
-  const snapshot = { builtAt: new Date().toISOString(), ...await buildSnapshot(env.DB) };
+  const snapshot = { version: SNAPSHOT_VERSION, builtAt: new Date().toISOString(), ...await buildSnapshot(env.DB) };
   await env.DB.prepare("INSERT INTO meta (key,value) VALUES ('snapshot',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
     .bind(JSON.stringify(snapshot)).run();
   return snapshot;
+}
+
+export function isCurrentSnapshot(value: unknown): value is Awaited<ReturnType<typeof writeSnapshot>> {
+  if (!value || typeof value !== 'object') return false;
+  const snapshot = value as Partial<Awaited<ReturnType<typeof writeSnapshot>>>;
+  return snapshot.version === SNAPSHOT_VERSION && typeof snapshot.builtAt === 'string' &&
+    Boolean(snapshot.vulns && snapshot.stats);
 }
 
 export async function readSnapshot(env: Env) {
@@ -171,7 +180,7 @@ export async function readSnapshot(env: Env) {
   if (row?.value) {
     try {
       const snapshot = JSON.parse(row.value);
-      if (snapshot && typeof snapshot.builtAt === 'string' && snapshot.vulns && snapshot.stats) return snapshot as Awaited<ReturnType<typeof writeSnapshot>>;
+      if (isCurrentSnapshot(snapshot)) return snapshot;
     } catch {
       // 無效快照重新建立
     }
