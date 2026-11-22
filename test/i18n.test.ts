@@ -24,4 +24,14 @@ describe('i18n', () => {
     expect(resolveLang('invalid', ['fr', 'en-US'])).toBe('en');
     expect(resolveLang(null, [])).toBe('en');
   });
+  it('標題、臺灣適用範圍與中文原文依語系顯示', () => {
+    expect(MESSAGES['zh-Hant'].title).toBe('臺灣資安弱點處置期限倒數');
+    expect(MESSAGES['zh-Hant'].titleShort).toBe('弱點處置期限倒數（臺灣）');
+    expect(MESSAGES.en.title).toBe('Taiwan Vulnerability Remediation Deadline Countdown');
+    expect(MESSAGES.en.titleShort).toBe('TW Vuln Deadlines');
+    expect(MESSAGES.en.scopeQuote1).toBe(MESSAGES['zh-Hant'].scopeQuote1);
+    expect(MESSAGES.en.scopeQuote2).toBe(MESSAGES['zh-Hant'].scopeQuote2);
+    expect(MESSAGES.en.scopeDisclaimer).toContain('Taipei time (UTC+8)');
+    expect(MESSAGES.en.method2).not.toContain('Taipei');
+  });
 });

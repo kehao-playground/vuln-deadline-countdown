@@ -1,6 +1,6 @@
 # AGENTS.md
 
-NICS 漏洞警訊公告「弱點處置期限」倒數網站。Cloudflare Worker + D1 + Cron + Static Assets，介面支援臺灣正體中文與英文（程式識別碼維持英文）。
+臺灣 NICS 漏洞警訊公告「弱點處置期限」非官方倒數網站，適用對象以臺灣指引原文為準。Cloudflare Worker + D1 + Cron + Static Assets，介面支援臺灣正體中文與英文（程式識別碼維持英文）。
 
 ## 常用命令
 

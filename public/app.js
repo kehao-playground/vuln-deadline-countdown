@@ -63,6 +63,15 @@ function sameSet(a, b) {
 function currentPreset() {
   return PRESETS.find((preset) => sameSet(prefs.categories, preset.categories));
 }
+function updateSubtitle() {
+  const guideline = el('a', '', t('subtitleGuideline'));
+  const nics = el('a', '', t('subtitleNics'));
+  guideline.href = $('guideline-link').href;
+  nics.href = $('nics-link').href;
+  for (const link of [guideline, nics]) { link.target = '_blank'; link.rel = 'noopener'; }
+  $('subtitle').replaceChildren(t('subtitleBefore'), guideline, t('subtitleBetween'), nics, t('subtitleAfter'));
+  $('scope-guideline').href = guideline.href;
+}
 function updateStaticText() {
   document.documentElement.lang = getLang() === 'en' ? 'en' : 'zh-Hant-TW';
   for (const node of document.querySelectorAll('[data-i18n]')) node.textContent = t(node.dataset.i18n);
@@ -71,9 +80,10 @@ function updateStaticText() {
       const [attribute, key] = pair.split(':'); node.setAttribute(attribute, t(key));
     }
   }
+  updateSubtitle();
   renderLegend($('method-legend'));
   $('language').textContent = getLang() === 'en' ? '中' : 'EN';
-  document.title = `${t('title')} | ${t(view)}`;
+  document.title = `${t('title')}｜${t(view)}`;
   for (const name of ['public', 'internal']) $(`view-${name}`).setAttribute('aria-pressed', String(name === view));
   for (const node of document.querySelectorAll('[data-theme-option]')) node.setAttribute('aria-pressed', String(node.dataset.themeOption === getTheme()));
   $('titles-note').textContent = t('titlesNote');
