@@ -12,6 +12,7 @@ npm run check                                 # tsc --noEmit
 npm test                                      # vitest run
 npx wrangler types                            # 變更 wrangler.jsonc 後重新產生 Env 型別
 npx wrangler d1 migrations apply DB --local   # 套用本機 migration
+npx wrangler dev --remote --test-scheduled --port 8799   # 綁正式 D1；再 curl localhost:8799/__scheduled?cron=17+*+*+*+* 手動觸發正式同步
 ```
 
 ## 架構重點
