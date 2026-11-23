@@ -1,7 +1,7 @@
 import { taipeiDateOf, taipeiToday } from './rules.js';
 import { parseView, deadlineForView, migrateEntry } from './view.js';
 import { GROUPS, PRESETS, OTHER_ID, matchesPrefs, migratePrefs } from './categories.js';
-import { groupByDue, summarize, nextBoundary } from './agenda.js';
+import { groupByDue, summarize, nextBoundary, mergeCards, cardStatus, cardCategories } from './agenda.js';
 import { t, getLang, setLang, formatDay } from './i18n.js';
 import { applyTheme, getTheme, setTheme } from './theme.js';
 import { el, button, taipei, icon } from './ui/dom.js';
@@ -12,6 +12,7 @@ import { renderLegend } from './ui/tier.js';
 const STATE_KEY = 'vdc:v1:state', PREFS_KEY = 'vdc:v1:prefs', PREFS_MIGRATED_KEY = 'vdc:v1:prefs:migrated', VISIT_KEY = 'vdc:v1:lastVisit';
 const $ = (id) => document.getElementById(id);
 const itemKey = (item) => `${item.alias}|${item.cve ?? ''}`;
+const cardKey = (card) => `${card.item.alias}|${card.items.map((item) => item.cve ?? '').join(',')}`;
 function migrateState(data) {
   const result = {};
   for (const [key, value] of Object.entries(data)) {
@@ -52,9 +53,16 @@ let state = loadState(), prefs = loadPrefs(), items = [], stats = null, metadata
 let view = parseView(location.search), showDone = false, search = '', showAll = false, overdueOpen = false, boundary = Infinity, loadFailed = false;
 const openRows = new Set(), initializedRows = new Set();
 const getEntry = (item) => state[itemKey(item)] ?? {};
-const statusOf = (entry) => entry.status?.[view] ?? 'open';
-function changeEntry(item, patch) {
-  state[itemKey(item)] = { ...getEntry(item), ...patch };
+// 'mixed'（同卡片 CVE 狀態不一致）視同處理中，直到使用者再次設定使其一致。
+const isOpenStatus = (status) => status === 'open' || status === 'mixed';
+// 套用到卡片內全部 CVE；status／indicators 為逐 key 合併，其餘欄位整個覆寫。
+function changeEntry(card, patch) {
+  for (const item of card.items) {
+    const entry = getEntry(item), next = { ...entry, ...patch };
+    if (patch.status) next.status = { ...(entry.status ?? {}), ...patch.status };
+    if (patch.indicators) next.indicators = { ...(entry.indicators ?? {}), ...patch.indicators };
+    state[itemKey(item)] = next;
+  }
   localStorage.setItem(STATE_KEY, JSON.stringify(state));
   render();
 }
@@ -152,12 +160,12 @@ function heading(dateText, relText, count, accent = false) {
 function list(rows) {
   const ul = el('ul', 'rows');
   for (const row of rows) {
-    const key = itemKey(row.item);
+    const key = cardKey(row);
     if (!initializedRows.has(key)) {
       initializedRows.add(key);
       if (row.item.parseStatus === 'no_deadline') openRows.add(key);
     }
-    const li = renderRow(row, view, openRows.has(key), (patch) => changeEntry(row.item, patch),
+    const li = renderRow(row, view, openRows.has(key), (patch) => changeEntry(row, patch),
       (open) => { open ? openRows.add(key) : openRows.delete(key); render(); });
     li.dataset.itemKey = key;
     ul.append(li);
@@ -168,16 +176,18 @@ function render() {
   const focusedElement = document.activeElement;
   const focusedKey = focusedElement?.closest?.('.row')?.dataset.itemKey, focusedControl = focusedElement?.dataset?.focusKey;
   const now = Date.now(), today = taipeiToday(), query = search.trim().toLowerCase();
-  const all = items.map((item) => {
+  // 一張卡 = 同公告、同期限的一組 CVE；之後的分組、計數、狀態皆以卡片為單位。
+  const all = mergeCards(items.map((item) => {
     const entry = getEntry(item);
     return { item, entry, deadline: deadlineForView(item, entry, view), isNew: Number.isFinite(lastVisitMs) && Date.parse(item.publishedAt) > lastVisitMs };
-  });
-  const searched = all.filter(({ item }) => !query || `${item.cve ?? ''} ${item.title}`.toLowerCase().includes(query));
-  const inFocus = searched.filter((row) => showAll || matchesPrefs(row.item.categories, prefs.categories));
-  const doneRows = inFocus.filter((row) => statusOf(row.entry) !== 'open');
-  const shown = showDone ? inFocus : inFocus.filter((row) => statusOf(row.entry) === 'open');
+  }));
+  for (const card of all) card.status = cardStatus(card, view);
+  const searched = all.filter((card) => !query || `${card.items.map((item) => item.cve ?? '').join(' ')} ${card.item.title}`.toLowerCase().includes(query));
+  const inFocus = searched.filter((card) => showAll || matchesPrefs(cardCategories(card), prefs.categories));
+  const doneRows = inFocus.filter((card) => !isOpenStatus(card.status));
+  const shown = showDone ? inFocus : inFocus.filter((card) => isOpenStatus(card.status));
   const groups = groupByDue(shown, today);
-  const sums = summarize(groupByDue(inFocus.filter((row) => statusOf(row.entry) === 'open'), today));
+  const sums = summarize(groupByDue(inFocus.filter((card) => isOpenStatus(card.status)), today));
   const newCount = inFocus.filter((row) => row.isNew).length;
 
   const parts = [];
@@ -196,7 +206,7 @@ function render() {
   });
 
   $('total').textContent = t('total', { n: shown.length });
-  const hidden = searched.filter((row) => (showDone || statusOf(row.entry) === 'open') && !matchesPrefs(row.item.categories, prefs.categories));
+  const hidden = searched.filter((card) => (showDone || isOpenStatus(card.status)) && !matchesPrefs(cardCategories(card), prefs.categories));
   const notice = $('focus-notice'); notice.replaceChildren();
   if (hidden.length || showAll) {
     const hiddenSoon = summarize(groupByDue(hidden, today));

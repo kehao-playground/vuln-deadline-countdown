@@ -68,3 +68,33 @@ export function nextBoundary(rows, nowMs) {
   }
   return next;
 }
+
+/**
+ * 同一公告內、在目前檢視下期限 instant 相同的列合成一張卡；期限不同的 CVE 仍各自成卡。
+ * 回傳的卡片保留第一列的欄位（item、entry、deadline…），並加上 items／entries（全部 CVE）、
+ * isNew（任一為新即為新）與 siblings（同公告但在其他卡片的 CVE 數）。
+ */
+export function mergeCards(rows) {
+  const byKey = new Map();
+  for (const row of rows) {
+    const key = `${row.item.alias}|${row.deadline ? row.deadline.instant ?? 'next' : 'none'}`;
+    const card = byKey.get(key);
+    if (card) { card.items.push(row.item); card.entries.push(row.entry); card.isNew = card.isNew || row.isNew; }
+    else byKey.set(key, { ...row, items: [row.item], entries: [row.entry] });
+  }
+  const cards = [...byKey.values()], perAlias = new Map();
+  for (const card of cards) perAlias.set(card.item.alias, (perAlias.get(card.item.alias) ?? 0) + card.items.length);
+  for (const card of cards) card.siblings = perAlias.get(card.item.alias) - card.items.length;
+  return cards;
+}
+
+/** 卡片在指定檢視下的處置狀態；成員狀態不一致時回傳 'mixed'。 */
+export function cardStatus(card, view) {
+  const statuses = new Set(card.entries.map((entry) => entry.status?.[view] ?? 'open'));
+  return statuses.size === 1 ? [...statuses][0] : 'mixed';
+}
+
+/** 卡片的所有分類（聯集，保留順序）。 */
+export function cardCategories(card) {
+  return [...new Set(card.items.flatMap((item) => item.categories ?? []))];
+}

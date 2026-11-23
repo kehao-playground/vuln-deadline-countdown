@@ -104,6 +104,8 @@ small { font-size: 12.5px; color: var(--muted); }
 .line1 { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
 .cve { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13.5px; color: var(--ink-2); white-space: nowrap; }
 .product { font-weight: 500; }
+.cve-more { color: var(--muted); border: 1px solid var(--line-strong); border-radius: 3px; padding: 0 4px; font-size: 12px; cursor: help; }
+.meta .siblings { color: var(--ink-2); }
 .new { font-size: 11px; color: var(--new); border: 1px solid currentColor; border-radius: 3px; padding: 0 4px; line-height: 16px; align-self: center; }
 .meta { display: flex; gap: 0 14px; flex-wrap: wrap; color: var(--muted); font-size: 12.5px; margin-top: 2px; align-items: baseline; }
 .meta .kev { color: var(--accent); }
@@ -131,6 +133,11 @@ small { font-size: 12.5px; color: var(--muted); }
 .field dd { margin: 2px 0 0; }
 .field small { display: block; margin-top: 2px; }
 .detail-grid .input { padding: 4px 8px; font-size: 13px; max-width: 100%; }
+.cve-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.cve-list li { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; padding-top: 8px; border-top: 1px dashed var(--line); }
+.cve-list .cve-indicators, .cve-list .cve-gap { color: var(--muted); font-size: 12.5px; }
+.cve-list .cve-gap { flex-basis: 100%; }
+.cve-list .flag { color: var(--t14); font-size: 12.5px; }
 
 /* 對話框 */
 .dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); padding: 20px 22px 22px; width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 48px); box-shadow: var(--shadow); font-size: 14px; }

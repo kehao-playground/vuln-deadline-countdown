@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayDiff, groupByDue, nextBoundary, productName, summarize } from '../public/agenda.js';
+import { cardCategories, cardStatus, dayDiff, groupByDue, mergeCards, nextBoundary, productName, summarize } from '../public/agenda.js';
 
 describe('productName', () => {
   it.each([
@@ -44,5 +44,39 @@ describe('nextBoundary', () => {
   });
   it('沒有更近的期限時回傳臺北午夜', () => {
     expect(nextBoundary([{ deadline: { instant: '2026-11-25T23:59:59.999+08:00' } }, { deadline: null }] as any, now)).toBe(Date.parse('2026-11-23T00:00:00+08:00'));
+  });
+});
+
+describe('mergeCards / cardStatus', () => {
+  const mk = (alias: string, cve: string, instant: string | null, status?: string, categories = ['db']) => ({
+    item: { alias, cve, title: alias, categories }, entry: status ? { status: { public: status } } : {},
+    deadline: instant === undefined ? null : { instant, days: 14 }, isNew: cve.endsWith('9'),
+  });
+  const d1 = '2026-11-25T23:59:59.999+08:00', d2 = '2026-12-06T23:59:59.999+08:00';
+  const rows = [
+    mk('oracle', 'CVE-2026-109618', d1, 'done'), mk('oracle', 'CVE-2026-109619', d1, 'done', ['java']),
+    mk('veeam', 'CVE-2023-22793', d1), mk('veeam', 'CVE-2026-107238', d2), mk('veeam', 'CVE-2026-107239', d2, 'not_affected'),
+    mk('single', 'CVE-2026-1', d2),
+  ];
+  const cards = mergeCards(rows as any);
+  it('同公告同期限合併、期限不同分開，並保留順序', () => {
+    expect(cards.map((c) => [c.item.alias, c.items.map((i: any) => i.cve).length, c.siblings])).toEqual([
+      ['oracle', 2, 0], ['veeam', 1, 2], ['veeam', 2, 1], ['single', 1, 0],
+    ]);
+  });
+  it('isNew 任一為新即為新；分類取聯集', () => {
+    expect(cards[0].isNew).toBe(true);
+    expect(cards[1].isNew).toBe(false);
+    expect(cardCategories(cards[0])).toEqual(['db', 'java']);
+  });
+  it('狀態一致取該狀態，不一致為 mixed，未設定視為 open', () => {
+    expect(cardStatus(cards[0], 'public')).toBe('done');
+    expect(cardStatus(cards[2], 'public')).toBe('mixed');
+    expect(cardStatus(cards[3], 'public')).toBe('open');
+    expect(cardStatus(cards[0], 'internal')).toBe('open');
+  });
+  it('無期限資料與「待下次更新」視為各自的鍵', () => {
+    const none = mergeCards([mk('x', 'A', undefined as any), mk('x', 'B', null)] as any);
+    expect(none).toHaveLength(2);
   });
 });

@@ -35,36 +35,50 @@ function dueCell(row, deadline) {
   else due.append(el('span', '', t('dueDays', { n: row.diff })));
   return due;
 }
-function statusSelect(entry, view, onChange) {
+function cveLink(cve) {
+  const link = el('a', 'cve', cve);
+  link.href = `https://nvd.nist.gov/vuln/detail/${encodeURIComponent(cve)}`; link.target = '_blank'; link.rel = 'noopener';
+  return link;
+}
+/** 卡片內的 CVE 編號：最多列 3 個，其餘收成「+N」。 */
+function cveChips(items) {
+  const cves = items.map((item) => item.cve).filter(Boolean);
+  if (!cves.length) return [el('span', 'cve', t('noCve'))];
+  const shown = cves.length > 4 ? cves.slice(0, 3) : cves;
+  const nodes = shown.map(cveLink);
+  if (shown.length < cves.length) {
+    const more = el('span', 'cve cve-more', `+${cves.length - shown.length}`);
+    more.title = cves.slice(shown.length).join(', ');
+    nodes.push(more);
+  }
+  return nodes;
+}
+function statusSelect(current, view, onChange) {
   const wrap = el('label', 'status');
   const select = el('select');
   select.setAttribute('aria-label', t('status'));
   select.dataset.focusKey = 'status';
-  const current = entry.status?.[view] ?? 'open';
-  for (const name of ['open', 'not_affected', 'done']) {
-    const option = el('option', '', t(name)); option.value = name; option.selected = name === current; select.append(option);
+  for (const name of [...(current === 'mixed' ? ['mixed'] : []), 'open', 'not_affected', 'done']) {
+    const option = el('option', '', t(name)); option.value = name; option.selected = name === current; option.disabled = name === 'mixed'; select.append(option);
   }
-  select.addEventListener('change', () => onChange({ status: { ...(entry.status ?? {}), [view]: select.value } }));
+  select.addEventListener('change', () => onChange({ status: { [view]: select.value } }));
   wrap.classList.toggle('status-set', current !== 'open');
   wrap.append(select, icon('chevron'));
   return wrap;
 }
 /**
- * @param {{item:object, entry:object, deadline:object|null, diff?:number, isNew?:boolean}} row
+ * 一張卡片：同公告、同期限的一組 CVE（見 agenda.js mergeCards）。
+ * @param {{item:object, items:object[], entry:object, status:string, deadline:object|null, diff?:number, isNew?:boolean, siblings?:number}} row
  */
 export function renderRow(row, view, isOpen, onChange, onOpen) {
-  const { item, entry, deadline } = row;
+  const { item, items, deadline } = row;
   const li = el('li', 'row');
   li.classList.toggle('overdue', row.diff < 0);
   li.classList.toggle('open', isOpen);
   li.append(deadline ? tierBadge(deadline.days, deadline.estimated) : el('span', 'tier tier-none', '—'));
   const body = el('div', 'body');
   const line = el('div', 'line1');
-  if (item.cve) {
-    const link = el('a', 'cve', item.cve);
-    link.href = `https://nvd.nist.gov/vuln/detail/${encodeURIComponent(item.cve)}`; link.target = '_blank'; link.rel = 'noopener';
-    line.append(link);
-  } else line.append(el('span', 'cve', t('noCve')));
+  line.append(...cveChips(items));
   if (row.isNew) { const badge = el('span', 'new', t('isNew')); badge.title = t('newTitle'); line.append(badge); }
   const product = el('a', 'product', productName(item.title));
   product.href = item.url; product.title = item.title; product.target = '_blank'; product.rel = 'noopener';
@@ -72,23 +86,28 @@ export function renderRow(row, view, isOpen, onChange, onOpen) {
   const meta = el('div', 'meta');
   meta.append(el('span', '', t(`cat.${item.categories?.[0] ?? 'other'}`)));
   if (item.publishedAt) meta.append(el('span', '', t('nicsOn', { date: taipeiDateOf(item.publishedAt).slice(5).replace('-', '/') })));
-  if (item.specified) meta.append(el('span', '', t('specified')));
-  if (item.indicators?.kev === '是') meta.append(el('span', 'kev', t('kevShort')));
-  for (const [condition, key] of [[item.tableMismatch, 'mismatch'], [item.parseStatus === 'no_deadline', 'noDeadline'], [item.parseStatus === 'error', 'parseError']]) {
+  if (items.some((i) => i.specified)) meta.append(el('span', '', t('specified')));
+  if (items.some((i) => i.indicators?.kev === '是')) meta.append(el('span', 'kev', t('kevShort')));
+  for (const [condition, key] of [[items.some((i) => i.tableMismatch), 'mismatch'], [item.parseStatus === 'no_deadline', 'noDeadline'], [item.parseStatus === 'error', 'parseError']]) {
     if (condition) meta.append(el('span', 'flag', t(key)));
   }
+  if (row.siblings) meta.append(el('span', 'siblings', t('siblings', { n: row.siblings })));
   const toggle = button('details-toggle', t(isOpen ? 'collapse' : 'details'), () => onOpen(!isOpen));
   toggle.dataset.focusKey = 'details'; toggle.setAttribute('aria-expanded', String(isOpen)); toggle.append(icon('chevron'));
   meta.append(toggle);
   body.append(line, meta);
   const right = el('div', 'right');
-  right.append(dueCell(row, deadline), statusSelect(entry, view, onChange));
+  right.append(dueCell(row, deadline), statusSelect(row.status, view, onChange));
   li.append(body, right);
   if (isOpen) li.append(renderDetails(row, onChange));
   return li;
 }
+function indicatorLine(item) {
+  return ['kev', 'automatable', 'impact'].map((key) => `${t(key)}：${item.indicators?.[key] ? t(values[item.indicators[key]] ?? item.indicators[key]) : '—'}`).join(' · ');
+}
 function renderDetails(row, onChange) {
-  const { item, entry, deadline } = row;
+  const { item, items, entry, deadline } = row;
+  const single = items.length === 1;
   const details = el('div', 'details');
   const title = el('a', 'details-title', item.title);
   title.href = item.url; title.target = '_blank'; title.rel = 'noopener'; title.append(' ', icon('external'));
@@ -99,7 +118,7 @@ function renderDetails(row, onChange) {
     const dd = el('dd'); dd.append(value);
     wrap.append(el('dt', '', t(key)), dd); grid.append(wrap); return dd;
   };
-  for (const key of ['kev', 'automatable', 'impact']) {
+  for (const key of single ? ['kev', 'automatable', 'impact'] : []) {
     if (item.parseStatus === 'no_deadline') {
       const select = el('select', 'input');
       select.dataset.focusKey = `indicator-${key}`; select.setAttribute('aria-label', t(key));
@@ -120,7 +139,17 @@ function renderDetails(row, onChange) {
     const dl = field('deadlineLabel', taipei(deadline.instant));
     if (deadline.estimated) dl.append(' ', el('small', '', t('estimateType', { n: deadline.type })));
   }
-  if (item.cve) field('cveLabel', gapLine(item), true);
+  if (single && item.cve) field('cveLabel', gapLine(item), true);
   details.append(grid);
+  if (!single) {
+    const list = el('ul', 'cve-list');
+    for (const member of items) {
+      const entryNode = el('li');
+      entryNode.append(cveLink(member.cve), el('span', 'cve-indicators', indicatorLine(member)), el('span', 'cve-gap', gapLine(member)));
+      if (member.tableMismatch) entryNode.append(el('span', 'flag', t('mismatch')));
+      list.append(entryNode);
+    }
+    details.append(list);
+  }
   return details;
 }

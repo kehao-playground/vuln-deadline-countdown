@@ -23,7 +23,8 @@ npx wrangler dev --remote --test-scheduled --port 8799   # 綁正式 D1；再 cu
 - `src/snapshot.ts`：同步後建立 D1 快照，`/api/data`、`/api/vulns`、`/api/stats` 共用。
 - `src/feed.ts`：`/feed.xml` RSS 2.0 輸出（依 view／cat／lang 參數篩選），純函式。
 - `src/index.ts`：API、`/feed.xml` 與 Cache API；`wrangler.jsonc` 的 `run_worker_first` 讓 `/api/*` 以外路徑直接走靜態資產。
-- `public/app.css`：手寫樣式，無建置步驟；版面為依到期日分組的清單（`public/agenda.js` 為分組／摘要純函式）。
+- `public/app.css`：手寫樣式，無建置步驟；版面為依到期日分組的清單（`public/agenda.js` 為分組／摘要／合卡純函式）。
+- 卡片單位 = 同公告且在目前檢視下期限相同的一組 CVE（`mergeCards`）；期限不同的 CVE 仍各自成卡並以「同公告另 N 項」互相提示。資料、個人狀態（`alias|cve`）與 RSS 仍以單一 CVE 為單位，狀態／知悉日變更會寫入卡片內全部 CVE。
 - `migrations/`：D1 schema；資料庫綁定設定於 `wrangler.jsonc`。
 - `test/fixtures/`：真實擷取的 NICS 頁面（list、Ivanti 兩層、Oracle 指定、Veeam 多 CVE、Brotli 無期限）。
 
