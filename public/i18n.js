@@ -9,7 +9,7 @@ const zh = {
   search: '搜尋 CVE 或產品', menu: '更多選項', languageAction: '切換至英文', theme: '外觀主題', system: '系統', light: '亮色', dark: '暗色',
   methodology: '期限怎麼算', statsTitle: '公告時間差統計', export: '匯出個人設定', import: '匯入個人設定', settings: '個人設定（存在此瀏覽器）',
   guideline: '弱點處置期限評估指引', nics: 'NICS 漏洞警訊公告',
-  sumToday: '{n} 項今天到期', sumSoon: '{n} 項 7 天內到期', sumOverdue: '{n} 項已逾期', sumNew: '{n} 項新公告', sumNone: '目前沒有進行中的期限', sumJoin: '，',
+  sumToday: '{n} 項今天到期', sumSoon: '{n} 項 7 天內到期', sumOverdue: '{n} 項已逾期', sumNew: '{n} 項新公告', sumNone: '目前沒有進行中的期限', sumLater: '{n} 項進行中，最近 {date} 到期', sumJoin: '，',
   synced: '{date} 同步', notSynced: '尚未同步', failed: '無法載入資料，請稍後重新整理。',
   focus: '關注範圍：{name}', focusTitle: '關注範圍', focusHint: '只顯示你負責的產品類型。選擇會存在這個瀏覽器。', custom: '自訂（{n} 類）', close: '關閉',
   selectAll: '全選', selectNone: '全不選', total: '共 {n} 項', results: '顯示 {n} 項',
@@ -46,6 +46,7 @@ const zh = {
   legendSource: '期限類型依表一（公眾網路曝露、已知被利用、可自動化利用、影響程度）或公告決定。',
   footSources: '資料來源：', footRules: '期限依數位發展部「{guideline}」計算：知悉日次日起算日曆天，最後一日 23:59:59 截止，假日不順延；公告指定期限優先。',
   footDisclaimer: '本站非政府官方網站，適用對象以指引原文為準。',
+  feedDue: '期限 {date}', feedView: '檢視', rss: 'RSS 訂閱', rssHint: '依目前的檢視與關注範圍產生；處置狀態與知悉日存在瀏覽器裡，不會包含在訂閱中。', copy: '複製網址', copied: '已複製',
   invalidImport: '匯入失敗：檔案格式不正確。',
 };
 const en = {
@@ -57,7 +58,7 @@ const en = {
   search: 'Search CVE or product', menu: 'More options', languageAction: 'Switch to Traditional Chinese', theme: 'Theme', system: 'System', light: 'Light', dark: 'Dark',
   methodology: 'How deadlines work', statsTitle: 'Advisory timing statistics', export: 'Export settings', import: 'Import settings', settings: 'Personal settings (stored in this browser)',
   guideline: 'Remediation deadline guidelines', nics: 'NICS vulnerability advisories',
-  sumToday: '{n} due today', sumSoon: '{n} due within 7 days', sumOverdue: '{n} overdue', sumNew: '{n} new since your last visit', sumNone: 'No active deadlines', sumJoin: ', ',
+  sumToday: '{n} due today', sumSoon: '{n} due within 7 days', sumOverdue: '{n} overdue', sumNew: '{n} new since your last visit', sumNone: 'No active deadlines', sumLater: '{n} in progress, next due {date}', sumJoin: ', ',
   synced: 'Synced {date}', notSynced: 'Not yet synced', failed: 'Unable to load data. Please reload later.',
   focus: 'Focus: {name}', focusTitle: 'Focus scope', focusHint: 'Show only the product types you are responsible for. Saved in this browser.', custom: 'Custom ({n} categories)', close: 'Close',
   selectAll: 'Select all', selectNone: 'Clear all', total: '{n} items', results: '{n} results',
@@ -96,6 +97,7 @@ const en = {
   legendSource: 'The tier comes from Table 1 (internet exposure, known exploitation, automation, and impact) or the advisory.',
   footSources: 'Sources: ', footRules: 'Deadlines follow Taiwan MODA’s “{guideline}”: calendar days counted from the day after awareness, ending 23:59:59 Taipei time on the final day, with no extension for holidays; advisory-specified deadlines take precedence.',
   footDisclaimer: 'Not an official government website; applicability is defined by the guidelines.',
+  feedDue: 'due {date}', feedView: 'View', rss: 'RSS feed', rssHint: 'Generated from the current view and focus scope. Status marks and awareness dates are stored in this browser and are not included.', copy: 'Copy URL', copied: 'Copied',
   invalidImport: 'Import failed: invalid file format.',
 };
 const englishTopics = {

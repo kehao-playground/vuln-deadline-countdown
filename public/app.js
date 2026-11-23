@@ -61,7 +61,7 @@ function changeEntry(item, patch) {
 function setSelection(categories) {
   prefs = { categories };
   localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
-  showAll = false; renderFocus(); render();
+  showAll = false; renderFocus(); render(); updateFeed();
 }
 function sameSet(a, b) {
   return a === null || b === null ? a === b : a.length === b.length && a.every((id) => b.includes(id));
@@ -78,6 +78,7 @@ function updateStaticText() {
     }
   }
   renderLegend($('method-legend'));
+  updateFeed();
   $('language').textContent = getLang() === 'en' ? '中' : 'EN';
   document.title = `${t('title')}｜${t(view)}`;
   for (const name of ['public', 'internal']) $(`view-${name}`).setAttribute('aria-pressed', String(name === view));
@@ -185,7 +186,10 @@ function render() {
   if (sums.overdue) parts.push({ key: 'sumOverdue', n: sums.overdue });
   if (newCount) parts.push({ key: 'sumNew', n: newCount });
   const summary = $('summary'); summary.replaceChildren();
-  if (!parts.length) summary.textContent = items.length ? t('sumNone') : '';
+  if (!parts.length) {
+    const nextDay = groups.days[0];
+    summary.textContent = !items.length ? '' : nextDay ? t('sumLater', { n: groups.days.reduce((sum, day) => sum + day.rows.length, 0), date: formatDay(nextDay.date) }) : t('sumNone');
+  }
   parts.forEach((part, index) => {
     if (index) summary.append(t('sumJoin'));
     summary.append(part.accent ? el('em', '', t(part.key, { n: part.n })) : t(part.key, { n: part.n }));
@@ -262,6 +266,20 @@ function importState(file) {
   };
   reader.readAsText(file);
 }
+function feedUrl() {
+  const params = [];
+  if (view === 'internal') params.push('view=internal');
+  if (prefs.categories) params.push(`cat=${[...prefs.categories].sort().join(',')}`);
+  if (getLang() === 'en') params.push('lang=en');
+  return `${location.origin}/feed.xml${params.length ? `?${params.join('&')}` : ''}`;
+}
+function updateFeed() {
+  const href = feedUrl();
+  $('feed-link').href = href;
+  $('rss-url').value = href;
+  const preset = currentPreset();
+  $('rss-scope').textContent = `${t(view)} · ${preset ? t(`preset.${preset.id}`) : t('custom', { n: prefs.categories?.length ?? 0 })}`;
+}
 function closeMenu() { document.querySelector('details.menu')?.removeAttribute('open'); }
 async function init() {
   applyTheme();
@@ -279,6 +297,11 @@ async function init() {
   $('focus-open').addEventListener('click', () => $('focus-dialog').showModal());
   $('method-open').addEventListener('click', () => { closeMenu(); $('method-dialog').showModal(); });
   $('stats-open').addEventListener('click', () => { closeMenu(); $('stats-dialog').showModal(); });
+  $('rss-open').addEventListener('click', () => { closeMenu(); $('rss-dialog').showModal(); });
+  $('rss-copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('rss-url').value); } catch { $('rss-url').select(); document.execCommand('copy'); }
+    $('rss-copy').textContent = t('copied'); setTimeout(() => { $('rss-copy').textContent = t('copy'); }, 1500);
+  });
   for (const node of document.querySelectorAll('[data-open]')) node.addEventListener('click', () => $(node.dataset.open).showModal());
   for (const node of document.querySelectorAll('[data-close]')) node.addEventListener('click', () => $(node.dataset.close).close());
   for (const dialog of document.querySelectorAll('dialog')) dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });

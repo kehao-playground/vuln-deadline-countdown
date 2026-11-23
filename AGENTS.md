@@ -20,7 +20,8 @@ npx wrangler d1 migrations apply DB --local   # 套用本機 migration
 - `src/parse.ts`：NICS `__NEXT_DATA__` 與公告內文解析，純函式。
 - `src/sync.ts`：cron 同步；錯誤逐則記 `parse_status='error'`，不中止整批。
 - `src/snapshot.ts`：同步後建立 D1 快照，`/api/data`、`/api/vulns`、`/api/stats` 共用。
-- `src/index.ts`：API 與 Cache API；`wrangler.jsonc` 的 `run_worker_first` 讓 `/api/*` 以外路徑直接走靜態資產。
+- `src/feed.ts`：`/feed.xml` RSS 2.0 輸出（依 view／cat／lang 參數篩選），純函式。
+- `src/index.ts`：API、`/feed.xml` 與 Cache API；`wrangler.jsonc` 的 `run_worker_first` 讓 `/api/*` 以外路徑直接走靜態資產。
 - `public/app.css`：手寫樣式，無建置步驟；版面為依到期日分組的清單（`public/agenda.js` 為分組／摘要純函式）。
 - `migrations/`：D1 schema；資料庫綁定設定於 `wrangler.jsonc`。
 - `test/fixtures/`：真實擷取的 NICS 頁面（list、Ivanti 兩層、Oracle 指定、Veeam 多 CVE、Brotli 無期限）。

@@ -25,6 +25,7 @@
   </script>
   <title data-i18n="title">臺灣資安弱點處置期限倒數</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23c23b1c' d='M12 1 22 5v6c0 6-4 10-10 12C6 21 2 17 2 11V5z'/%3E%3C/svg%3E">
+  <link id="feed-link" rel="alternate" type="application/rss+xml" title="RSS" href="/feed.xml">
   <link rel="stylesheet" href="/app.css">
 </head>
 <body>
@@ -57,6 +58,7 @@
             <div class="menu-section">
               <button class="menu-item" id="method-open" type="button" data-i18n="methodology"></button>
               <button class="menu-item" id="stats-open" type="button" data-i18n="statsTitle"></button>
+              <button class="menu-item" id="rss-open" type="button" data-i18n="rss"></button>
             </div>
             <div class="menu-section"><span class="menu-heading" data-i18n="settings"></span>
               <button class="menu-item" id="export-btn" type="button" data-i18n="export"></button>
@@ -87,7 +89,7 @@
   </main>
   <footer class="foot">
     <p><span data-i18n="footSources"></span><a id="foot-nics" target="_blank" rel="noopener" data-i18n="nics"></a>、<a href="https://www.cve.org/" target="_blank" rel="noopener" data-i18n="cveOrg"></a>。<span id="foot-rules"></span><span data-i18n="footDisclaimer"></span></p>
-    <p class="foot-links"><button type="button" class="link-button" data-open="method-dialog" data-i18n="methodology"></button><button type="button" class="link-button" data-open="stats-dialog" data-i18n="statsTitle"></button><button type="button" class="link-button" id="export-foot" data-i18n="export"></button><button type="button" class="link-button" id="import-foot" data-i18n="import"></button></p>
+    <p class="foot-links"><button type="button" class="link-button" data-open="method-dialog" data-i18n="methodology"></button><button type="button" class="link-button" data-open="stats-dialog" data-i18n="statsTitle"></button><button type="button" class="link-button" data-open="rss-dialog" data-i18n="rss"></button><button type="button" class="link-button" id="export-foot" data-i18n="export"></button><button type="button" class="link-button" id="import-foot" data-i18n="import"></button></p>
   </footer>
   <dialog id="focus-dialog" class="dialog">
     <div class="dialog-head"><h2 data-i18n="focusTitle"></h2><button class="icon-button" type="button" data-close="focus-dialog" data-i18n-attr="aria-label:close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
@@ -109,6 +111,12 @@
     <div class="dialog-head"><h2 data-i18n="stats"></h2><button class="icon-button" type="button" data-close="stats-dialog" data-i18n-attr="aria-label:close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
     <p id="stats-summary" class="stats-summary"></p>
     <div id="stats-body" class="stats-body"></div>
+  </dialog>
+  <dialog id="rss-dialog" class="dialog">
+    <div class="dialog-head"><h2 data-i18n="rss"></h2><button class="icon-button" type="button" data-close="rss-dialog" data-i18n-attr="aria-label:close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <p class="dialog-hint" data-i18n="rssHint"></p>
+    <p id="rss-scope" class="rss-scope"></p>
+    <div class="rss-row"><input id="rss-url" class="input" type="url" readonly><button id="rss-copy" class="focus-button" type="button" data-i18n="copy"></button></div>
   </dialog>
   <script type="module" src="/app.js"></script>
 </body>
