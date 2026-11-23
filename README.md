@@ -2,6 +2,8 @@
 
 針對國家資通安全研究院（NICS）[漏洞警訊公告](https://www.nics.nat.gov.tw/core_business/information_security_information_sharing/Vulnerability_Alert_Announcements/)中每一則 CVE，依臺灣「[各機關基於風險導向之弱點處置期限評估指引](https://moda.gov.tw/ACS/operations/aisec/21256)」（115/11/6）顯示期限倒數；本站非政府官方網站，規則適用對象以指引原文為準。
 
+網址：<https://vuln-deadline.happyhacking.ninja/>（Cloudflare Custom Domain；workers.dev 網址已關閉）
+
 ## 期限規則
 
 - 公告自 2026/11/16 起逐則列出【CVE 編號】、弱點處置期限（曝露／未曝露兩層，或指定期限）與評估指標（已知被利用、被自動化利用、遭利用後之影響）。
