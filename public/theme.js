@@ -9,7 +9,7 @@ export function applyTheme() {
   const theme = preference === 'system' ? (media.matches ? 'dark' : 'light') : preference;
   document.documentElement.dataset.theme = theme;
   document.querySelector('meta[name="color-scheme"]').content = theme;
-  document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#0f172a' : '#f8fafc';
+  document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#161513' : '#f7f5f0';
 }
 export function setTheme(value) {
   localStorage.setItem(KEY, value);

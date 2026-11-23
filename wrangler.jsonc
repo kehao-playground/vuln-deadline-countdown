@@ -5,10 +5,6 @@
   "compatibility_date": "2026-11-13",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
-  "build": {
-    "command": "npm run build:css",
-    "watch_dir": ["./src", "./styles"]
-  },
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { setLang } from '../public/i18n.js';
-import { gapLine } from '../public/ui/card.js';
+import { gapLine } from '../public/ui/row.js';
 
 describe('CVE 紀錄與 NICS 公告時間差', () => {
   const record = { status: 'ok', datePublished: '2026-11-10T00:00:00Z' };

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#f8fafc">
+  <meta name="theme-color" content="#f7f5f0">
   <meta name="description" content="依數位發展部「各機關基於風險導向之弱點處置期限評估指引」與 NICS 漏洞警訊公告，倒數臺灣公務機關與特定非公務機關的資安弱點處置期限。非政府官方網站。" data-i18n-attr="content:metaDescription">
   <meta property="og:title" content="臺灣資安弱點處置期限倒數">
   <meta property="og:description" content="依數位發展部「各機關基於風險導向之弱點處置期限評估指引」與 NICS 漏洞警訊公告，倒數臺灣公務機關與特定非公務機關的資安弱點處置期限。非政府官方網站。">
@@ -17,46 +17,53 @@
         const dark = p === 'dark' || (p !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.dataset.theme = dark ? 'dark' : 'light';
         document.querySelector('meta[name="color-scheme"]').content = dark ? 'dark' : 'light';
-        document.querySelector('meta[name="theme-color"]').content = dark ? '#0f172a' : '#f8fafc';
+        document.querySelector('meta[name="theme-color"]').content = dark ? '#161513' : '#f7f5f0';
       } catch (_) {}
     })();
   </script>
   <title data-i18n="title">臺灣資安弱點處置期限倒數</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%234338ca' d='M12 1 22 5v6c0 6-4 10-10 12C6 21 2 17 2 11V5z'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23c23b1c' d='M12 1 22 5v6c0 6-4 10-10 12C6 21 2 17 2 11V5z'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/app.css">
 </head>
 <body>
-  <header class="appbar">
-    <div class="appbar-inner">
-      <a class="brand" href="/" data-i18n-attr="aria-label:title">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><circle cx="12" cy="11" r="3"/><path d="M12 9.5v1.8l1.3.8"/></svg>
-        <span class="brand-title-full" data-i18n="title"></span>
-        <span class="brand-title-short" data-i18n="titleShort"></span>
+  <header class="top">
+    <div class="top-inner">
+      <a class="brand" href="/">
+        <b class="brand-full" data-i18n="title"></b><b class="brand-short" data-i18n="titleShort"></b>
+        <small data-i18n="tagline"></small>
       </a>
-      <div class="view-toggle join" role="group">
-        <button id="view-public" class="btn join-item" type="button" data-i18n="public"></button>
-        <button id="view-internal" class="btn join-item" type="button" data-i18n="internal" data-i18n-attr="title:internalDescription"></button>
+      <div class="view-toggle" role="group">
+        <button id="view-public" type="button" data-i18n="public"></button>
+        <button id="view-internal" type="button" data-i18n="internal" data-i18n-attr="title:internalDescription"></button>
       </div>
-      <div class="header-actions">
-        <input id="search" class="input desktop-search" type="search" data-i18n-attr="placeholder:search,aria-label:search">
-        <button id="search-toggle" class="btn btn-ghost icon-button mobile-search" type="button" data-i18n-attr="aria-label:search" aria-expanded="false">
+      <div class="tools">
+        <input id="search" class="input search" type="search" data-i18n-attr="placeholder:search,aria-label:search">
+        <button id="search-toggle" class="icon-button search-toggle" type="button" data-i18n-attr="aria-label:search" aria-expanded="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg>
         </button>
-        <button id="language" class="btn btn-ghost language-button" type="button" data-i18n-attr="aria-label:languageAction"></button>
-        <details class="dropdown dropdown-end menu-dropdown">
-          <summary class="btn btn-ghost icon-button" data-i18n-attr="aria-label:menu"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></summary>
-          <div class="dropdown-content menu bg-base-100 rounded-box shadow-lg menu-content">
-            <span class="menu-heading" data-i18n="theme"></span>
-            <div class="join theme-controls">
-              <button type="button" class="btn join-item" data-theme-option="system" data-i18n="system"></button>
-              <button type="button" class="btn join-item" data-theme-option="light" data-i18n="light"></button>
-              <button type="button" class="btn join-item" data-theme-option="dark" data-i18n="dark"></button>
+        <button id="language" class="text-button" type="button" data-i18n-attr="aria-label:languageAction"></button>
+        <details class="menu">
+          <summary class="icon-button" data-i18n-attr="aria-label:menu"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></summary>
+          <div class="menu-panel">
+            <div class="menu-section"><span class="menu-heading" data-i18n="theme"></span>
+              <div class="seg theme-controls">
+                <button type="button" data-theme-option="system" data-i18n="system"></button>
+                <button type="button" data-theme-option="light" data-i18n="light"></button>
+                <button type="button" data-theme-option="dark" data-i18n="dark"></button>
+              </div>
             </div>
-            <button class="menu-item" id="method-open" type="button" data-i18n="methodology"></button>
-            <button class="menu-item" id="export-btn" type="button" data-i18n="export"></button>
-            <button class="menu-item" id="import-btn" type="button" data-i18n="import"></button>
-            <a class="menu-item" id="guideline-link" href="https://moda.gov.tw/ACS/operations/aisec/21256" target="_blank" rel="noopener" data-i18n="guideline"></a>
-            <a class="menu-item" id="nics-link" href="https://www.nics.nat.gov.tw/core_business/information_security_information_sharing/Vulnerability_Alert_Announcements/" target="_blank" rel="noopener" data-i18n="nics"></a>
+            <div class="menu-section">
+              <button class="menu-item" id="method-open" type="button" data-i18n="methodology"></button>
+              <button class="menu-item" id="stats-open" type="button" data-i18n="statsTitle"></button>
+            </div>
+            <div class="menu-section"><span class="menu-heading" data-i18n="settings"></span>
+              <button class="menu-item" id="export-btn" type="button" data-i18n="export"></button>
+              <button class="menu-item" id="import-btn" type="button" data-i18n="import"></button>
+            </div>
+            <div class="menu-section">
+              <a class="menu-item" id="guideline-link" href="https://moda.gov.tw/ACS/operations/aisec/21256" target="_blank" rel="noopener" data-i18n="guideline"></a>
+              <a class="menu-item" id="nics-link" href="https://www.nics.nat.gov.tw/core_business/information_security_information_sharing/Vulnerability_Alert_Announcements/" target="_blank" rel="noopener" data-i18n="nics"></a>
+            </div>
           </div>
         </details>
         <input id="import-file" type="file" accept="application/json,.json" hidden>
@@ -65,43 +72,41 @@
     <div id="search-row" class="search-row" hidden><input id="search-mobile" class="input" type="search" data-i18n-attr="placeholder:search,aria-label:search"></div>
   </header>
   <main class="page">
-    <p id="subtitle" class="subtitle"></p>
-    <section id="overview" class="overview"></section>
-    <div class="sync-line" id="last-sync"></div>
-    <div class="filter-row">
-      <button id="focus-open" class="btn btn-outline focus-button" type="button"></button>
-      <label class="hide-done"><input id="hide-done" type="checkbox" class="toggle toggle-primary" checked><span data-i18n="hideDone"></span></label>
+    <div class="summary"><h1 id="summary"></h1><span id="last-sync" class="sync"></span></div>
+    <p id="view-hint" class="view-hint"></p>
+    <div class="bar">
+      <button id="focus-open" class="focus-button" type="button"></button>
+      <span id="total" class="bar-count"></span>
+      <span id="focus-notice" class="bar-notice"></span>
+      <span id="done-toggle" class="bar-quiet"></span>
     </div>
-    <div id="focus-notice"></div>
-    <p id="titles-note" class="titles-note"></p>
     <p id="result-count" class="sr-only" aria-live="polite"></p>
-    <div id="cards"></div>
-    <details id="statistics" class="stats-panel card bg-base-100">
-      <summary><span data-i18n="stats"></span><span id="stats-summary"></span></summary>
-      <div id="stats-body"></div>
-    </details>
+    <div id="agenda"></div>
   </main>
-  <footer class="footer-note" data-i18n="disclaimer"></footer>
-  <dialog id="focus-dialog" class="modal modal-bottom sm:modal-middle">
-    <div class="modal-box dialog-box"><div class="dialog-heading"><h2 data-i18n="focusTitle"></h2><button class="btn btn-ghost icon-button" type="button" data-close="focus-dialog" data-i18n-attr="aria-label:close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-      <div id="preset-row" class="preset-row"></div><div id="cat-groups" class="cat-groups"></div>
-    </div>
-    <form method="dialog" class="modal-backdrop"><button data-i18n="close"></button></form>
+  <footer class="foot">
+    <p><span data-i18n="footSources"></span><a id="foot-nics" target="_blank" rel="noopener" data-i18n="nics"></a>、<a href="https://www.cve.org/" target="_blank" rel="noopener" data-i18n="cveOrg"></a>。<span id="foot-rules"></span><span data-i18n="footDisclaimer"></span></p>
+    <p class="foot-links"><button type="button" class="link-button" data-open="method-dialog" data-i18n="methodology"></button><button type="button" class="link-button" data-open="stats-dialog" data-i18n="statsTitle"></button><button type="button" class="link-button" id="export-foot" data-i18n="export"></button><button type="button" class="link-button" id="import-foot" data-i18n="import"></button></p>
+  </footer>
+  <dialog id="focus-dialog" class="dialog">
+    <div class="dialog-head"><h2 data-i18n="focusTitle"></h2><button class="icon-button" type="button" data-close="focus-dialog" data-i18n-attr="aria-label:close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <p class="dialog-hint" data-i18n="focusHint"></p>
+    <div id="preset-row" class="preset-row"></div><div id="cat-groups" class="cat-groups"></div>
   </dialog>
-  <dialog id="method-dialog" class="modal modal-bottom sm:modal-middle">
-    <div class="modal-box dialog-box"><div class="dialog-heading"><h2 data-i18n="methodology"></h2><button class="btn btn-ghost icon-button" type="button" data-close="method-dialog" data-i18n-attr="aria-label:close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-      <section class="scope">
-        <h3 data-i18n="scopeTitle"></h3>
-        <p data-i18n="scopeIntro"></p>
-        <blockquote lang="zh-Hant-TW"><p data-i18n="scopeQuote1"></p><p data-i18n="scopeQuote2"></p></blockquote>
-        <p data-i18n="scopeAfter"></p>
-        <p><a id="scope-guideline" target="_blank" rel="noopener" data-i18n="scopeGuideline"></a></p>
-        <p data-i18n="scopeDisclaimer"></p>
-      </section>
-      <ul class="method-list"><li data-i18n="method1"></li><li data-i18n="method2"></li><li data-i18n="method3"></li><li data-i18n="method4"></li></ul>
-      <div id="method-legend" class="legend"></div>
-    </div>
-    <form method="dialog" class="modal-backdrop"><button data-i18n="close"></button></form>
+  <dialog id="method-dialog" class="dialog">
+    <div class="dialog-head"><h2 data-i18n="methodology"></h2><button class="icon-button" type="button" data-close="method-dialog" data-i18n-attr="aria-label:close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <ul class="method-list"><li data-i18n="method1"></li><li data-i18n="method2"></li><li data-i18n="method3"></li><li data-i18n="method4"></li></ul>
+    <h3 data-i18n="legendTitle"></h3>
+    <div id="method-legend" class="legend"></div>
+    <h3 data-i18n="scopeTitle"></h3>
+    <p data-i18n="scopeIntro"></p>
+    <blockquote lang="zh-Hant-TW"><p data-i18n="scopeQuote1"></p><p data-i18n="scopeQuote2"></p></blockquote>
+    <p><a id="scope-guideline" target="_blank" rel="noopener" data-i18n="scopeGuideline"></a></p>
+    <p class="dialog-hint" data-i18n="scopeDisclaimer"></p>
+  </dialog>
+  <dialog id="stats-dialog" class="dialog">
+    <div class="dialog-head"><h2 data-i18n="stats"></h2><button class="icon-button" type="button" data-close="stats-dialog" data-i18n-attr="aria-label:close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <p id="stats-summary" class="stats-summary"></p>
+    <div id="stats-body" class="stats-body"></div>
   </dialog>
   <script type="module" src="/app.js"></script>
 </body>

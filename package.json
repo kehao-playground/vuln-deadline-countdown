@@ -4,17 +4,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "sh -c 'trap \"kill $watcher 2>/dev/null\" EXIT INT TERM; tailwindcss -i ./styles/app.css -o ./public/app.css --minify --watch=always & watcher=$!; wrangler dev --test-scheduled'",
-    "build:css": "tailwindcss -i ./styles/app.css -o ./public/app.css --minify",
+    "dev": "wrangler dev --test-scheduled",
     "types": "wrangler types",
     "check": "tsc --noEmit",
     "test": "vitest run"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261114.1",
-    "@tailwindcss/cli": "4.3.5",
-    "daisyui": "5.8.0",
-    "tailwindcss": "4.3.5",
     "typescript": "7.0.2",
     "vitest": "5.1.0",
     "wrangler": "4.162.0"

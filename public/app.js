@@ -1,14 +1,15 @@
-import { bucketOf, groupAndSort, taipeiDateOf } from './rules.js';
+import { taipeiDateOf, taipeiToday } from './rules.js';
 import { parseView, deadlineForView, migrateEntry } from './view.js';
 import { GROUPS, PRESETS, OTHER_ID, matchesPrefs, migratePrefs } from './categories.js';
-import { t, getLang, setLang } from './i18n.js';
+import { groupByDue, summarize, nextBoundary } from './agenda.js';
+import { t, getLang, setLang, formatDay } from './i18n.js';
 import { applyTheme, getTheme, setTheme } from './theme.js';
 import { el, button, taipei, icon } from './ui/dom.js';
-import { renderCard, patchCountdown } from './ui/card.js';
+import { renderRow, patchCountdown } from './ui/row.js';
 import { renderStats } from './ui/stats.js';
 import { renderLegend } from './ui/tier.js';
 
-const STATE_KEY = 'vdc:v1:state', PREFS_KEY = 'vdc:v1:prefs', PREFS_MIGRATED_KEY = 'vdc:v1:prefs:migrated';
+const STATE_KEY = 'vdc:v1:state', PREFS_KEY = 'vdc:v1:prefs', PREFS_MIGRATED_KEY = 'vdc:v1:prefs:migrated', VISIT_KEY = 'vdc:v1:lastVisit';
 const $ = (id) => document.getElementById(id);
 const itemKey = (item) => `${item.alias}|${item.cve ?? ''}`;
 function migrateState(data) {
@@ -42,9 +43,14 @@ function loadPrefs() {
     return { categories: categories === null ? null : [...new Set(categories.filter((id) => valid.has(id)))] };
   } catch { return { categories: null }; }
 }
+// 上次造訪時間：用來標示「新」公告。首次造訪不標示。
+const lastVisit = localStorage.getItem(VISIT_KEY);
+localStorage.setItem(VISIT_KEY, new Date().toISOString());
+const lastVisitMs = lastVisit ? Date.parse(lastVisit) : NaN;
+
 let state = loadState(), prefs = loadPrefs(), items = [], stats = null, metadata = null;
-let view = parseView(location.search), hideDone = true, search = '', showAll = false, overdueOpen = true;
-const openCards = new Set(), initializedCards = new Set();
+let view = parseView(location.search), showDone = false, search = '', showAll = false, overdueOpen = false, boundary = Infinity, loadFailed = false;
+const openRows = new Set(), initializedRows = new Set();
 const getEntry = (item) => state[itemKey(item)] ?? {};
 const statusOf = (entry) => entry.status?.[view] ?? 'open';
 function changeEntry(item, patch) {
@@ -63,15 +69,6 @@ function sameSet(a, b) {
 function currentPreset() {
   return PRESETS.find((preset) => sameSet(prefs.categories, preset.categories));
 }
-function updateSubtitle() {
-  const guideline = el('a', '', t('subtitleGuideline'));
-  const nics = el('a', '', t('subtitleNics'));
-  guideline.href = $('guideline-link').href;
-  nics.href = $('nics-link').href;
-  for (const link of [guideline, nics]) { link.target = '_blank'; link.rel = 'noopener'; }
-  $('subtitle').replaceChildren(t('subtitleBefore'), guideline, t('subtitleBetween'), nics, t('subtitleAfter'));
-  $('scope-guideline').href = guideline.href;
-}
 function updateStaticText() {
   document.documentElement.lang = getLang() === 'en' ? 'en' : 'zh-Hant-TW';
   for (const node of document.querySelectorAll('[data-i18n]')) node.textContent = t(node.dataset.i18n);
@@ -80,18 +77,21 @@ function updateStaticText() {
       const [attribute, key] = pair.split(':'); node.setAttribute(attribute, t(key));
     }
   }
-  updateSubtitle();
   renderLegend($('method-legend'));
   $('language').textContent = getLang() === 'en' ? '中' : 'EN';
   document.title = `${t('title')}｜${t(view)}`;
   for (const name of ['public', 'internal']) $(`view-${name}`).setAttribute('aria-pressed', String(name === view));
   for (const node of document.querySelectorAll('[data-theme-option]')) node.setAttribute('aria-pressed', String(node.dataset.themeOption === getTheme()));
-  $('titles-note').textContent = t('titlesNote');
-  $('last-sync').textContent = metadata?.lastSyncAt ? t('synced', { date: taipei(metadata.lastSyncAt) }) : t('notSynced');
-  if (metadata?.lastSyncError) {
-    $('last-sync').append(' ', icon('warning'));
-    $('last-sync').title = metadata.lastSyncError;
-  } else $('last-sync').removeAttribute('title');
+  $('view-hint').textContent = [t(view === 'public' ? 'viewHintPublic' : 'viewHintInternal'), t('viewHintAware')].join(getLang() === 'en' ? ' ' : '');
+  $('scope-guideline').href = $('guideline-link').href;
+  $('foot-nics').href = $('nics-link').href;
+  const guideline = el('a', '', t('guideline')); guideline.href = $('guideline-link').href; guideline.target = '_blank'; guideline.rel = 'noopener';
+  const [before, after] = t('footRules', { guideline: '\u0000' }).split('\u0000');
+  $('foot-rules').replaceChildren(before, guideline, after + (getLang() === 'en' ? ' ' : ''));
+  const sync = $('last-sync');
+  sync.textContent = loadFailed ? t('failed') : metadata?.lastSyncAt ? t('synced', { date: taipei(metadata.lastSyncAt).slice(5).replace('-', '/') }) : t('notSynced');
+  sync.classList.toggle('error', loadFailed);
+  if (metadata?.lastSyncError) { sync.append(' ', icon('warning')); sync.title = metadata.lastSyncError; } else sync.removeAttribute('title');
 }
 function renderFocus() {
   const focusKey = document.activeElement?.dataset?.focusKey;
@@ -102,7 +102,7 @@ function renderFocus() {
   );
   $('preset-row').replaceChildren();
   for (const p of PRESETS) {
-    const b = button('btn btn-outline', t(`preset.${p.id}`), () => setSelection(p.categories ? [...p.categories] : null));
+    const b = button('chip', t(`preset.${p.id}`), () => setSelection(p.categories ? [...p.categories] : null));
     b.dataset.focusKey = `preset-${p.id}`;
     b.setAttribute('aria-pressed', String(p.id === preset?.id));
     $('preset-row').append(b);
@@ -120,8 +120,8 @@ function renderFocus() {
     if (group.id !== 'other') {
       const actions = el('span', 'group-actions');
       const ids = group.topics.map((topic) => topic.id);
-      const selectAll = button('', t('selectAll'), () => updateGroup(ids, true));
-      const selectNone = button('', t('selectNone'), () => updateGroup(ids, false));
+      const selectAll = button('link-button', t('selectAll'), () => updateGroup(ids, true));
+      const selectNone = button('link-button', t('selectNone'), () => updateGroup(ids, false));
       selectAll.dataset.focusKey = `select-all-${group.id}`;
       selectNone.dataset.focusKey = `select-none-${group.id}`;
       actions.append(selectAll, ' / ', selectNone);
@@ -131,7 +131,7 @@ function renderFocus() {
     const grid = el('div', 'category-grid');
     for (const topic of group.topics) {
       const label = el('label', 'category-option');
-      const input = el('input', 'checkbox checkbox-primary checkbox-sm'); input.type = 'checkbox'; input.checked = chosen.has(topic.id);
+      const input = el('input'); input.type = 'checkbox'; input.checked = chosen.has(topic.id);
       input.dataset.focusKey = `category-${topic.id}`;
       input.addEventListener('change', () => updateGroup([topic.id], input.checked));
       label.append(input, el('span', '', t(`cat.${topic.id}`))); grid.append(label);
@@ -140,94 +140,106 @@ function renderFocus() {
   }
   if (focusKey) document.querySelector(`[data-focus-key="${focusKey}"]`)?.focus();
 }
-function section(id, key, rows, now, collapsible = false) {
-  if (!rows.length) return null;
-  const wrapper = el(collapsible ? 'details' : 'section', collapsible ? 'section section-details' : 'section');
-  wrapper.id = `section-${id}`;
-  if (collapsible) {
-    wrapper.open = overdueOpen;
-    wrapper.addEventListener('toggle', () => { overdueOpen = wrapper.open; });
-  }
-  const heading = el(collapsible ? 'summary' : 'h2', 'section-heading');
-  if (collapsible) heading.append(icon('chevron'));
-  heading.append(document.createTextNode(t(key)));
-  heading.append(el('span', 'section-count', `(${rows.length})`)); wrapper.append(heading);
-  const grid = el('div', 'card-grid');
+function heading(dateText, relText, count, accent = false) {
+  const h = el('h2', 'day-heading');
+  const date = el('span', 'day-date', dateText); if (accent) date.classList.add('accent');
+  h.append(date);
+  if (relText) h.append(el('span', 'day-rel', relText));
+  h.append(el('span', 'day-count', t('items', { n: count })));
+  return h;
+}
+function list(rows) {
+  const ul = el('ul', 'rows');
   for (const row of rows) {
-    const keyId = itemKey(row.item);
-    if (!initializedCards.has(keyId)) {
-      initializedCards.add(keyId);
-      if (row.item.parseStatus === 'no_deadline') openCards.add(keyId);
+    const key = itemKey(row.item);
+    if (!initializedRows.has(key)) {
+      initializedRows.add(key);
+      if (row.item.parseStatus === 'no_deadline') openRows.add(key);
     }
-    const card = renderCard(row.item, row.entry, view, bucketOf(row.sortInstant, now), openCards.has(keyId),
-      (patch) => changeEntry(row.item, patch),
-      (open) => { open ? openCards.add(keyId) : openCards.delete(keyId); render(); });
-    card.dataset.itemKey = keyId;
-    grid.append(card);
+    const li = renderRow(row, view, openRows.has(key), (patch) => changeEntry(row.item, patch),
+      (open) => { open ? openRows.add(key) : openRows.delete(key); render(); });
+    li.dataset.itemKey = key;
+    ul.append(li);
   }
-  wrapper.append(grid); return wrapper;
+  return ul;
 }
 function render() {
   const focusedElement = document.activeElement;
-  const focusedCard = focusedElement?.closest?.('.vuln-card');
-  const focusedItemKey = focusedCard?.dataset.itemKey;
-  const focusedControl = focusedElement?.dataset?.focusKey;
-  const now = Date.now(), query = search.trim().toLowerCase();
-  const searched = items.map((item) => {
+  const focusedKey = focusedElement?.closest?.('.row')?.dataset.itemKey, focusedControl = focusedElement?.dataset?.focusKey;
+  const now = Date.now(), today = taipeiToday(), query = search.trim().toLowerCase();
+  const all = items.map((item) => {
     const entry = getEntry(item);
-    return { item, entry, sortInstant: deadlineForView(item, entry, view)?.instant ?? null };
-  }).filter(({ item }) => !query || `${item.cve ?? ''} ${item.title}`.toLowerCase().includes(query));
-  const focused = searched.filter((row) => showAll || matchesPrefs(row.item.categories, prefs.categories));
-  const done = focused.filter((row) => statusOf(row.entry) !== 'open');
-  const shown = focused.filter((row) => !hideDone || statusOf(row.entry) === 'open');
-  const groups = groupAndSort(shown, now);
-  const openRows = focused.filter((row) => statusOf(row.entry) === 'open');
-  const counts = {
-    soon: openRows.filter((row) => bucketOf(row.sortInstant, now) === 'soon').length,
-    ongoing: openRows.filter((row) => bucketOf(row.sortInstant, now) !== 'overdue').length,
-    overdue: openRows.filter((row) => bucketOf(row.sortInstant, now) === 'overdue').length,
-    completed: done.length,
-  };
-  $('overview').replaceChildren();
-  for (const key of ['soon', 'ongoing', 'overdue', 'completed']) {
-    const tile = key === 'completed' ? el('div', 'overview-tile') : button('overview-tile', '', () => {
-      const id = key === 'ongoing' ? (groups.later.length || groups.none.length ? 'later' : 'soon') : key;
-      $(`section-${id}`)?.scrollIntoView({ behavior: 'smooth' });
-    });
-    if (key === 'soon' && counts[key]) tile.classList.add('attention');
-    tile.append(el('span', '', t(key)), el('strong', '', counts[key])); $('overview').append(tile);
-  }
-  const hidden = searched.filter((row) => (!hideDone || statusOf(row.entry) === 'open') && !matchesPrefs(row.item.categories, prefs.categories));
+    return { item, entry, deadline: deadlineForView(item, entry, view), isNew: Number.isFinite(lastVisitMs) && Date.parse(item.publishedAt) > lastVisitMs };
+  });
+  const searched = all.filter(({ item }) => !query || `${item.cve ?? ''} ${item.title}`.toLowerCase().includes(query));
+  const inFocus = searched.filter((row) => showAll || matchesPrefs(row.item.categories, prefs.categories));
+  const doneRows = inFocus.filter((row) => statusOf(row.entry) !== 'open');
+  const shown = showDone ? inFocus : inFocus.filter((row) => statusOf(row.entry) === 'open');
+  const groups = groupByDue(shown, today);
+  const sums = summarize(groupByDue(inFocus.filter((row) => statusOf(row.entry) === 'open'), today));
+  const newCount = inFocus.filter((row) => row.isNew).length;
+
+  const parts = [];
+  if (sums.today) parts.push({ key: 'sumToday', n: sums.today, accent: true });
+  if (sums.soon) parts.push({ key: 'sumSoon', n: sums.soon });
+  if (sums.overdue) parts.push({ key: 'sumOverdue', n: sums.overdue });
+  if (newCount) parts.push({ key: 'sumNew', n: newCount });
+  const summary = $('summary'); summary.replaceChildren();
+  if (!parts.length) summary.textContent = items.length ? t('sumNone') : '';
+  parts.forEach((part, index) => {
+    if (index) summary.append(t('sumJoin'));
+    summary.append(part.accent ? el('em', '', t(part.key, { n: part.n })) : t(part.key, { n: part.n }));
+  });
+
+  $('total').textContent = t('total', { n: shown.length });
+  const hidden = searched.filter((row) => (showDone || statusOf(row.entry) === 'open') && !matchesPrefs(row.item.categories, prefs.categories));
   const notice = $('focus-notice'); notice.replaceChildren();
   if (hidden.length || showAll) {
-    const soon = hidden.filter((row) => bucketOf(row.sortInstant, now) === 'soon').length;
-    const alert = el('div', 'focus-alert');
-    if (soon) alert.classList.add('warning');
-    alert.append(el('span', '', t('hidden', { n: hidden.length }) + (soon ? t('hiddenSoon', { n: soon }) : '')));
-    alert.append(button('btn btn-sm btn-outline', t(showAll ? 'restore' : 'showAll'), () => { showAll = !showAll; render(); }));
-    notice.append(alert);
+    const hiddenSoon = summarize(groupByDue(hidden, today));
+    const soon = hiddenSoon.today + hiddenSoon.soon;
+    if (hidden.length) notice.append(t('hidden', { n: hidden.length }) + (soon ? t('hiddenSoon', { n: soon }) : ''), ' · ');
+    notice.append(button('link-button', t(showAll ? 'restore' : 'showAll'), () => { showAll = !showAll; render(); }));
+    notice.classList.toggle('warn', soon > 0);
   }
-  const container = $('cards'); container.replaceChildren();
-  for (const part of [
-    section('soon', 'soon', groups.soon, now),
-    section('later', 'later', [...groups.later, ...groups.none], now),
-    section('overdue', 'overdue', groups.overdue, now, true),
-  ]) if (part) container.append(part);
-  if (!shown.length) container.append(el('div', 'empty', t('empty')));
+  const doneToggle = $('done-toggle'); doneToggle.replaceChildren();
+  if (doneRows.length) {
+    doneToggle.append(t(showDone ? 'doneShown' : 'doneHidden', { n: doneRows.length }), ' · ', button('link-button', t(showDone ? 'hide' : 'show'), () => { showDone = !showDone; render(); }));
+  }
+
+  const agenda = $('agenda'); agenda.replaceChildren();
+  for (const day of groups.days) {
+    const section = el('section', 'day');
+    const prefix = day.diff === 0 ? `${t('today')} · ` : day.diff === 1 ? `${t('tomorrow')} · ` : '';
+    section.classList.toggle('today', day.diff === 0);
+    section.append(heading(prefix + formatDay(day.date), day.diff > 1 ? t('inDays', { n: day.diff }) : '', day.rows.length, day.diff === 0), list(day.rows));
+    agenda.append(section);
+  }
+  if (groups.none.length) {
+    const section = el('section', 'day');
+    section.append(heading(t('noneGroup'), '', groups.none.length), list(groups.none));
+    agenda.append(section);
+  }
+  if (groups.overdue.length) {
+    const details = el('details', 'day overdue-group'); details.open = overdueOpen;
+    details.addEventListener('toggle', () => { overdueOpen = details.open; });
+    const summaryNode = el('summary');
+    summaryNode.append(heading(t('overdue'), t('overdueSince', { date: formatDay(groups.overdue[groups.overdue.length - 1].due) }), groups.overdue.length));
+    details.append(summaryNode, list(groups.overdue));
+    agenda.append(details);
+  }
+  if (!shown.length && items.length) agenda.append(el('p', 'empty', t('empty')));
   $('result-count').textContent = t('results', { n: shown.length });
-  if (focusedItemKey && focusedControl) {
-    const card = [...container.querySelectorAll('.vuln-card')].find((node) => node.dataset.itemKey === focusedItemKey);
-    card?.querySelector(`[data-focus-key="${focusedControl}"]`)?.focus({ preventScroll: true });
+  boundary = nextBoundary(all, now);
+  for (const li of agenda.querySelectorAll('.row')) patchCountdown(li, now);
+  if (focusedKey && focusedControl) {
+    const li = [...agenda.querySelectorAll('.row')].find((node) => node.dataset.itemKey === focusedKey);
+    li?.querySelector(`[data-focus-key="${focusedControl}"]`)?.focus({ preventScroll: true });
   }
 }
 function tick() {
   const now = Date.now();
-  let changed = false;
-  for (const card of document.querySelectorAll('.vuln-card')) {
-    if (bucketOf(card.dataset.sortInstant || null, now) !== card.dataset.bucket) changed = true;
-    patchCountdown(card, now);
-  }
-  if (changed) render();
+  if (now >= boundary) { render(); return; }
+  for (const li of document.querySelectorAll('.row')) patchCountdown(li, now);
 }
 function applyView(next) {
   view = next;
@@ -250,6 +262,7 @@ function importState(file) {
   };
   reader.readAsText(file);
 }
+function closeMenu() { document.querySelector('details.menu')?.removeAttribute('open'); }
 async function init() {
   applyTheme();
   for (const name of ['public', 'internal']) $(`view-${name}`).addEventListener('click', () => applyView(name));
@@ -261,15 +274,18 @@ async function init() {
     $('search-toggle').setAttribute('aria-expanded', String(!$('search-row').hidden));
     if (!$('search-row').hidden) $('search-mobile').focus();
   });
-  $('hide-done').addEventListener('change', (event) => { hideDone = event.target.checked; render(); });
   $('language').addEventListener('click', () => { setLang(getLang() === 'en' ? 'zh-Hant' : 'en'); updateStaticText(); renderFocus(); render(); renderStats(stats); });
   for (const node of document.querySelectorAll('[data-theme-option]')) node.addEventListener('click', () => { setTheme(node.dataset.themeOption); updateStaticText(); });
   $('focus-open').addEventListener('click', () => $('focus-dialog').showModal());
-  $('method-open').addEventListener('click', () => $('method-dialog').showModal());
+  $('method-open').addEventListener('click', () => { closeMenu(); $('method-dialog').showModal(); });
+  $('stats-open').addEventListener('click', () => { closeMenu(); $('stats-dialog').showModal(); });
+  for (const node of document.querySelectorAll('[data-open]')) node.addEventListener('click', () => $(node.dataset.open).showModal());
   for (const node of document.querySelectorAll('[data-close]')) node.addEventListener('click', () => $(node.dataset.close).close());
-  $('export-btn').addEventListener('click', exportState);
-  $('import-btn').addEventListener('click', () => $('import-file').click());
+  for (const dialog of document.querySelectorAll('dialog')) dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
+  for (const id of ['export-btn', 'export-foot']) $(id).addEventListener('click', () => { closeMenu(); exportState(); });
+  for (const id of ['import-btn', 'import-foot']) $(id).addEventListener('click', () => { closeMenu(); $('import-file').click(); });
   $('import-file').addEventListener('change', (event) => { if (event.target.files?.[0]) importState(event.target.files[0]); event.target.value = ''; });
+  document.addEventListener('click', (event) => { if (!event.target.closest('details.menu')) closeMenu(); });
   updateStaticText(); renderFocus(); render(); renderStats(stats);
   try {
     const response = await fetch('/api/data');
@@ -277,10 +293,8 @@ async function init() {
     const data = await response.json(); metadata = data.vulns; items = data.vulns.items ?? []; stats = data.stats;
     if (metadata.guidelineUrl) $('guideline-link').href = metadata.guidelineUrl;
     if (metadata.nicsListUrl) $('nics-link').href = metadata.nicsListUrl;
-    updateStaticText(); render(); renderStats(stats);
-  } catch {
-    $('last-sync').textContent = t('failed');
-  }
+  } catch { loadFailed = true; }
+  updateStaticText(); render(); renderStats(stats);
   setInterval(tick, 1000);
 }
 init();

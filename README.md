@@ -19,7 +19,7 @@
 ## 技術架構
 
 - Cloudflare Worker（TypeScript）+ D1 + Cron Trigger + Workers Static Assets；同步後建立快照，由 Cache API 快取 API 回應。
-- 原生 JavaScript 模組與 Tailwind CSS v4／daisyUI；`public/rules.js` 為 Worker 與瀏覽器共用的規則模組（表一、期限計算）。
+- 原生 JavaScript 模組與手寫 CSS（`public/app.css`，無建置步驟）；`public/rules.js` 為 Worker 與瀏覽器共用的規則模組（表一、期限計算）。
 
 ## 本機開發
 
@@ -31,7 +31,6 @@ curl 'http://localhost:8787/__scheduled?cron=17+*+*+*+*'  # 手動觸發同步
 ```
 
 - `npm run check`：TypeScript 檢查
-- `npm run build:css`：編譯 CSS（Wrangler 建置時也會執行）
 - `npm test`：vitest 單元測試（表一 16 列、期限計算、fixture 解析）
 
 ## 部署
