@@ -222,7 +222,7 @@ export function htmlToText(html: string): string {
   return decodeEntities(t);
 }
 
-const CVE_BLOCK_RE = /【(CVE-\d{4}-\d{4,})】/g;
+const CVE_BLOCK_RE = /【([^】]*CVE-\d{4}-\d{4,}[^】]*)】/g;
 const TITLE_CVE_RE = /CVE-\d{4}-\d{4,}/g;
 
 function yn(value: string): 'Y' | 'N' | null {
@@ -264,22 +264,23 @@ function parseSpecified(block: string): DeadlineSide | null {
 
 /**
  * 解析公告內容文字為 CVE 期限清單。
- * 以【CVE-xxxx-nnnn】切塊；只計入含期限或指標行的區塊；同 CVE 去重。
+ * 以【…】標題切塊（一個【】內可列多個 CVE，如「【CVE-A、CVE-B及CVE-C】」，共用同組期限）；
+ * 只計入含期限或指標行的區塊；同 CVE 去重。
  */
 export function parseCveBlocks(text: string): ParsedCve[] {
   const matches = [...text.matchAll(CVE_BLOCK_RE)];
   const out: ParsedCve[] = [];
   const seen = new Set<string>();
   for (let i = 0; i < matches.length; i++) {
-    const cve = matches[i][1];
-    if (seen.has(cve)) continue;
+    const cves = titleCves(matches[i][1]).filter((c) => !seen.has(c));
+    if (cves.length === 0) continue;
     const start = matches[i].index! + matches[i][0].length;
     const end = i + 1 < matches.length ? matches[i + 1].index! : text.length;
     const block = text.slice(start, end);
     const hasDeadline = /弱點處置期限/.test(block);
     const indicators = parseIndicators(block);
     if (!hasDeadline && !indicators) continue;
-    seen.add(cve);
+    for (const c of cves) seen.add(c);
 
     let specified = false;
     let exposed: DeadlineSide | null = null;
@@ -314,7 +315,9 @@ export function parseCveBlocks(text: string): ParsedCve[] {
       }
     }
 
-    out.push({ cve, specified, exposed, unexposed, indicators, tableMismatch });
+    for (const cve of cves) {
+      out.push({ cve, specified, exposed, unexposed, indicators, tableMismatch });
+    }
   }
   return out;
 }

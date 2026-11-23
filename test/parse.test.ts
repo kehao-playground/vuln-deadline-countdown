@@ -5,6 +5,7 @@ import d2Html from './fixtures/d2.html?raw';
 import detailHtml from './fixtures/detail.html?raw';
 import veeamHtml from './fixtures/veeam.html?raw';
 import brotliHtml from './fixtures/brotli.html?raw';
+import phpHtml from './fixtures/php.html?raw';
 
 describe('listAnnouncements', () => {
   const nextData = extractNextData(pageHtml);
@@ -137,5 +138,32 @@ describe('parseDetail：Google Brotli 無期限', () => {
     expect(d.cves.map((c) => c.cve)).toEqual(['CVE-2026-111497']);
     expect(d.cves[0].exposed).toBeNull();
     expect(d.cves[0].specified).toBe(false);
+  });
+});
+
+describe('parseDetail：PHP 一個【】內列多個 CVE', () => {
+  const d = parseDetail(phpHtml);
+  it('七個 CVE 共用同一組期限', () => {
+    expect(d.status).toBe('ok');
+    expect(d.cves.map((c) => c.cve)).toEqual([
+      'CVE-2026-115560',
+      'CVE-2026-126714',
+      'CVE-2026-129182',
+      'CVE-2026-129289',
+      'CVE-2026-129474',
+      'CVE-2026-129481',
+      'CVE-2026-129496',
+    ]);
+    for (const c of d.cves) {
+      expect(c.specified).toBe(false);
+      expect(c.exposed).toEqual({ days: 14, label: '14天' });
+      expect(c.unexposed).toEqual({ days: null, label: '待下次系統更新' });
+      expect(c.indicators).toEqual({ kev: '否', automatable: '否', impact: '完全控制' });
+      expect(c.tableMismatch).toBe(false);
+    }
+  });
+  it('影響平台', () => {
+    expect(d.platforms).toContain('【PHP】');
+    expect(d.platforms).toContain('8.5.0至8.5.13(不含)版本');
   });
 });
