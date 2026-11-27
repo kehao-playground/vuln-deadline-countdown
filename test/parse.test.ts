@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { extractNextData, listAnnouncements, parseDetail, parseCveBlocks } from '../src/parse';
+import { extractNextData, listAnnouncements, parseDetail, parseCveBlocks, titleCves } from '../src/parse';
 import pageHtml from './fixtures/page.html?raw';
 import d2Html from './fixtures/d2.html?raw';
 import detailHtml from './fixtures/detail.html?raw';
 import veeamHtml from './fixtures/veeam.html?raw';
 import brotliHtml from './fixtures/brotli.html?raw';
 import phpHtml from './fixtures/php.html?raw';
+import postgresqlHtml from './fixtures/postgresql.html?raw';
 
 describe('listAnnouncements', () => {
   const nextData = extractNextData(pageHtml);
@@ -165,5 +166,42 @@ describe('parseDetail：PHP 一個【】內列多個 CVE', () => {
   it('影響平台', () => {
     expect(d.platforms).toContain('【PHP】');
     expect(d.platforms).toContain('8.5.0至8.5.13(不含)版本');
+  });
+});
+
+describe('parseDetail：PostgreSQL「上述 32 項」＋範圍寫法', () => {
+  const d = parseDetail(postgresqlHtml);
+  it('展開 32 個 CVE，含「至」範圍', () => {
+    expect(d.status).toBe('ok');
+    expect(d.cves).toHaveLength(32);
+    const ids = d.cves.map((c) => c.cve);
+    expect(ids).toContain('CVE-2026-6460');
+    expect(ids).toContain('CVE-2026-116317'); // 116314至116320 範圍內
+    expect(ids).toContain('CVE-2026-120151');
+    expect(new Set(ids).size).toBe(32);
+  });
+  it('共用兩層期限（14 天／待下次系統更新）', () => {
+    const c = d.cves[0];
+    expect(c.specified).toBe(false);
+    expect(c.exposed).toEqual({ days: 14, label: '14天' });
+    expect(c.unexposed!.days).toBeNull();
+    expect(c.indicators).toEqual({ kev: '否', automatable: '否', impact: '完全控制' });
+  });
+  it('影響平台', () => {
+    expect(d.platforms).toContain('PostgreSQL');
+    expect(d.platforms).toContain('18.0至18.7(不含)版本');
+  });
+});
+
+describe('titleCves 範圍展開', () => {
+  it('同年份遞增範圍', () => {
+    expect(titleCves('CVE-2026-1000至CVE-2026-1003')).toEqual([
+      'CVE-2026-1000', 'CVE-2026-1001', 'CVE-2026-1002', 'CVE-2026-1003',
+    ]);
+  });
+  it('遞減或過大範圍不展開', () => {
+    expect(titleCves('CVE-2026-1005至CVE-2026-1000')).toEqual(['CVE-2026-1005', 'CVE-2026-1000']);
+    expect(titleCves('CVE-2026-1000至CVE-2026-9999')).toEqual(['CVE-2026-1000', 'CVE-2026-9999']);
+    expect(titleCves('CVE-2025-1000至CVE-2026-1002')).toEqual(['CVE-2025-1000', 'CVE-2026-1002']);
   });
 });

@@ -65,7 +65,7 @@ describe('buildFirstSeen', () => {
   const byCve = new Map(rows.map((r) => [r.cve, r]));
 
   it('總列數與不重複 CVE 數', () => {
-    expect(rows.length).toBe(459);
+    expect(rows.length).toBe(512); // 含標題「CVE-A至CVE-B」範圍展開
   });
 
   it('CVE-2026-109618 首次出現於 2026/10/22 的 PHP 公告、共 2 則標題', () => {

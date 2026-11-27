@@ -222,8 +222,12 @@ export function htmlToText(html: string): string {
   return decodeEntities(t);
 }
 
-const CVE_BLOCK_RE = /【([^】]*CVE-\d{4}-\d{4,}[^】]*)】/g;
+const CVE_BLOCK_RE = /【([^】]*)】/g;
 const TITLE_CVE_RE = /CVE-\d{4}-\d{4,}/g;
+const CVE_RANGE_RE = /CVE-(\d{4})-(\d{4,})\s*(?:至|~|－|—|-)\s*CVE-\1-(\d{4,})/g;
+const CVE_RANGE_MAX = 200;
+/** 「上述 N 項…漏洞」式標題：CVE 列於前文而非【】內。 */
+const REFER_ABOVE_RE = /上述/;
 
 function yn(value: string): 'Y' | 'N' | null {
   const t = value.trim();
@@ -265,6 +269,7 @@ function parseSpecified(block: string): DeadlineSide | null {
 /**
  * 解析公告內容文字為 CVE 期限清單。
  * 以【…】標題切塊（一個【】內可列多個 CVE，如「【CVE-A、CVE-B及CVE-C】」，共用同組期限）；
+ * 標題為「【上述 N 項…漏洞】」時，CVE 取自該標題之前的內文（含「至」範圍寫法）；
  * 只計入含期限或指標行的區塊；同 CVE 去重。
  */
 export function parseCveBlocks(text: string): ParsedCve[] {
@@ -272,14 +277,19 @@ export function parseCveBlocks(text: string): ParsedCve[] {
   const out: ParsedCve[] = [];
   const seen = new Set<string>();
   for (let i = 0; i < matches.length; i++) {
-    const cves = titleCves(matches[i][1]).filter((c) => !seen.has(c));
-    if (cves.length === 0) continue;
     const start = matches[i].index! + matches[i][0].length;
     const end = i + 1 < matches.length ? matches[i + 1].index! : text.length;
     const block = text.slice(start, end);
     const hasDeadline = /弱點處置期限/.test(block);
     const indicators = parseIndicators(block);
     if (!hasDeadline && !indicators) continue;
+    let heading = matches[i][1];
+    if (!TITLE_CVE_RE.test(heading) && REFER_ABOVE_RE.test(heading)) {
+      heading = text.slice(0, matches[i].index!);
+    }
+    TITLE_CVE_RE.lastIndex = 0;
+    const cves = titleCves(heading).filter((c) => !seen.has(c));
+    if (cves.length === 0) continue;
     for (const c of cves) seen.add(c);
 
     let specified = false;
@@ -322,9 +332,22 @@ export function parseCveBlocks(text: string): ParsedCve[] {
   return out;
 }
 
-/** 從標題擷取 CVE 編號（去重）。 */
+/**
+ * 從文字擷取 CVE 編號（去重、保留出現順序）。
+ * 支援「CVE-2026-116314至CVE-2026-116320」範圍寫法（同年份、遞增、上限 200 個）。
+ */
 export function titleCves(title: string): string[] {
-  return [...new Set(title.match(TITLE_CVE_RE) ?? [])];
+  const out = new Set<string>();
+  const expanded = title.replace(CVE_RANGE_RE, (whole, year: string, a: string, b: string) => {
+    const from = Number(a);
+    const to = Number(b);
+    if (!(to > from) || to - from >= CVE_RANGE_MAX || a.length !== b.length) return whole;
+    const list: string[] = [];
+    for (let n = from; n <= to; n++) list.push(`CVE-${year}-${String(n).padStart(a.length, '0')}`);
+    return list.join('、');
+  });
+  for (const c of expanded.match(TITLE_CVE_RE) ?? []) out.add(c);
+  return [...out];
 }
 
 const PLATFORM_SECTION_HEADINGS = new Set(['處置建議', '參考資料']);
