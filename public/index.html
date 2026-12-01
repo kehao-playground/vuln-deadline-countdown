@@ -70,7 +70,8 @@
             <div class="menu-section">
               <button class="menu-item" id="method-open" type="button" data-i18n="methodology"></button>
               <button class="menu-item" id="stats-open" type="button" data-i18n="statsTitle"></button>
-              <button class="menu-item" id="rss-open" type="button" data-i18n="rss"></button>
+              <button class="menu-item" id="rss-open" type="button" data-i18n="subscribe"></button>
+              <a class="menu-item" href="https://t.me/vuln_deadline_tw" target="_blank" rel="noopener" data-i18n="telegram"></a>
             </div>
             <div class="menu-section"><span class="menu-heading" data-i18n="settings"></span>
               <button class="menu-item" id="export-btn" type="button" data-i18n="export"></button>
@@ -103,7 +104,7 @@
   </main>
   <footer class="foot">
     <p><span data-i18n="footSources"></span><a id="foot-nics" target="_blank" rel="noopener" data-i18n="nics"></a>、<a href="https://www.cve.org/" target="_blank" rel="noopener" data-i18n="cveOrg"></a>。<span id="foot-rules"></span><span data-i18n="footDisclaimer"></span></p>
-    <p class="foot-links"><button type="button" class="link-button" data-open="method-dialog" data-i18n="methodology"></button><button type="button" class="link-button" data-open="stats-dialog" data-i18n="statsTitle"></button><button type="button" class="link-button" data-open="rss-dialog" data-i18n="rss"></button><button type="button" class="link-button" id="export-foot" data-i18n="export"></button><button type="button" class="link-button" id="import-foot" data-i18n="import"></button></p>
+    <p class="foot-links"><button type="button" class="link-button" data-open="method-dialog" data-i18n="methodology"></button><button type="button" class="link-button" data-open="stats-dialog" data-i18n="statsTitle"></button><button type="button" class="link-button" data-open="rss-dialog" data-i18n="subscribe"></button><a class="link-button" href="https://t.me/vuln_deadline_tw" target="_blank" rel="noopener" data-i18n="telegram"></a><button type="button" class="link-button" id="export-foot" data-i18n="export"></button><button type="button" class="link-button" id="import-foot" data-i18n="import"></button></p>
   </footer>
   <dialog id="focus-dialog" class="dialog">
     <div class="dialog-head"><h2 data-i18n="focusTitle"></h2><button class="icon-button" type="button" data-close="focus-dialog" data-i18n-attr="aria-label:close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
@@ -127,7 +128,11 @@
     <div id="stats-body" class="stats-body"></div>
   </dialog>
   <dialog id="rss-dialog" class="dialog">
-    <div class="dialog-head"><h2 data-i18n="rss"></h2><button class="icon-button" type="button" data-close="rss-dialog" data-i18n-attr="aria-label:close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="dialog-head"><h2 data-i18n="subscribe"></h2><button class="icon-button" type="button" data-close="rss-dialog" data-i18n-attr="aria-label:close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <h3 data-i18n="telegram"></h3>
+    <p class="dialog-hint" data-i18n="telegramHint"></p>
+    <p><a class="telegram-link" href="https://t.me/vuln_deadline_tw" target="_blank" rel="noopener">t.me/vuln_deadline_tw</a></p>
+    <h3 data-i18n="rss"></h3>
     <p class="dialog-hint" data-i18n="rssHint"></p>
     <p id="rss-scope" class="rss-scope"></p>
     <div class="rss-row"><input id="rss-url" class="input" type="url" readonly><button id="rss-copy" class="focus-button" type="button" data-i18n="copy"></button></div>

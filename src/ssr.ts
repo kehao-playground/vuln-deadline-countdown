@@ -4,7 +4,7 @@
 import { MESSAGES, formatDay } from '../public/i18n.js';
 import { deadlineForView } from '../public/view.js';
 import { mergeCards, groupByDue, summarize, productName } from '../public/agenda.js';
-import { taipeiDateOf, taipeiToday } from '../public/rules.js';
+import { taipeiDateOf, taipeiToday, TELEGRAM_CHANNEL_URL } from '../public/rules.js';
 import { tierClass } from '../public/ui/tier.js';
 import type { Snapshot, SnapshotItem } from './snapshot';
 
@@ -176,7 +176,7 @@ export function renderHomePage(template: string, snapshot: Snapshot, lang: Lang,
     path: '/',
     type: 'website',
     jsonLd: [
-      { '@context': 'https://schema.org', '@type': 'WebSite', name: t('title'), alternateName: t('titleShort'), url: origin + pagePath(lang), inLanguage: htmlLang(lang), description: t('metaDescription') },
+      { '@context': 'https://schema.org', '@type': 'WebSite', name: t('title'), alternateName: t('titleShort'), url: origin + pagePath(lang), inLanguage: htmlLang(lang), description: t('metaDescription'), sameAs: [TELEGRAM_CHANNEL_URL] },
       {
         '@context': 'https://schema.org', '@type': 'ItemList', name: t('nics'), numberOfItems: announcements.length,
         itemListElement: announcements.map((item, index) => ({ '@type': 'ListItem', position: index + 1, url: origin + pagePath(lang, announcementPath(item.alias)), name: item.title })),

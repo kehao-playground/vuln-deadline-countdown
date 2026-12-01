@@ -6,6 +6,8 @@
 export const NEXT_UPDATE_LABEL = '待下次系統更新';
 export const TAIPEI_OFFSET = '+08:00';
 export const GUIDELINE_URL = 'https://moda.gov.tw/ACS/operations/aisec/21256';
+export const TELEGRAM_CHANNEL = '@vuln_deadline_tw';
+export const TELEGRAM_CHANNEL_URL = 'https://t.me/vuln_deadline_tw';
 export const NICS_LIST_URL =
   'https://www.nics.nat.gov.tw/core_business/information_security_information_sharing/Vulnerability_Alert_Announcements/';
 

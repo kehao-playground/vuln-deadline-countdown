@@ -27,6 +27,8 @@
 
 ## Telegram 頻道推播
 
+頻道：<https://t.me/vuln_deadline_tw>（網站選單「訂閱」、頁尾與 JSON-LD `sameAs` 皆有連結；網址常數在 `public/rules.js`）。
+
 每次同步後，`src/notify.ts` 把 `announcements.notified_at IS NULL` 的公告（每輪最多 10 則、由舊到新）以 HTML 訊息發到 Telegram 頻道，成功才記 `notified_at`，失敗下輪重送。既有公告在 migration 0004 已標記為已通知，不會洗版。
 
 頻道設定（單向廣播，訂閱者不能發言、彼此匿名）：
