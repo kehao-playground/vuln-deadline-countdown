@@ -25,18 +25,25 @@
 - `/sitemap.xml` 由快照產生（含兩種語言與 `xhtml:link` 替代語言），`public/robots.txt` 指向它（Cloudflare 託管 robots.txt 會把自家內容前置，不影響 `Sitemap:` 行）。
 - 搜尋引擎註冊：Google Search Console、Bing Webmaster Tools 以 DNS TXT 驗證網域後提交 sitemap；Cloudflare 控制台可開 Crawler Hints（IndexNow）。DuckDuckGo 無註冊管道，沿用 Bing 索引。
 
-## Telegram 推播
+## Telegram 頻道推播
 
-每次同步後，`src/notify.ts` 把 `announcements.notified_at IS NULL` 的公告（每輪最多 10 則、由舊到新）以 HTML 訊息送到 Telegram，成功才記 `notified_at`，失敗下輪重送。既有公告在 migration 0004 已標記為已通知，不會洗版。
+每次同步後，`src/notify.ts` 把 `announcements.notified_at IS NULL` 的公告（每輪最多 10 則、由舊到新）以 HTML 訊息發到 Telegram 頻道，成功才記 `notified_at`，失敗下輪重送。既有公告在 migration 0004 已標記為已通知，不會洗版。
 
-設定：
+頻道設定（單向廣播，訂閱者不能發言、彼此匿名）：
+
+1. @BotFather 建立 bot（如 `vuln_deadline_bot`），取得 token。
+2. 建立公開 Channel（如 `t.me/vuln_deadline_tw`），把 bot 加為管理員並勾選「發布訊息」。
+3. 在頻道隨意發一則訊息，呼叫 `https://api.telegram.org/bot<token>/getUpdates`，從 `channel_post.chat.id` 讀取 `-100…` 的 chat id（公開頻道也可直接用 `@頻道名稱`）。
+4. 寫入設定並部署：
 
 ```bash
-npx wrangler secret put TELEGRAM_BOT_TOKEN      # @BotFather 取得
-# wrangler.jsonc vars：TELEGRAM_CHAT_ID（群組 id，-100 開頭）、TELEGRAM_THREAD_ID（論壇 topic id；發到 General 留空）
+# wrangler.jsonc vars：TELEGRAM_CHAT_ID = "-100…"（或 "@vuln_deadline_tw"）；TELEGRAM_THREAD_ID 留空
+npx wrangler secret put TELEGRAM_BOT_TOKEN
+npx wrangler d1 migrations apply vuln-deadline-db --remote
+npx wrangler deploy
 ```
 
-群組建議設定（僅 bot 發言、其他人只能看）：建立群組 → 群組類型改為公開或私人超級群組並開啟「Topics」→ 「權限」關閉成員的「傳送訊息」（以及建立／管理 Topic）→ 把 bot 加為管理員（不需額外權限即可發文）→ 建立「漏洞公告」topic，在該 topic 內任一訊息的連結 `https://t.me/c/<id>/<thread_id>/<msg>` 取得 `thread_id`；`chat_id` 可用 `https://api.telegram.org/bot<token>/getUpdates` 從 bot 收到的訊息中讀取（為 `-100` 加上連結裡的 `<id>`）。若想讓成員討論，可另開一個開放發言的 topic 或改用「頻道＋討論群」。
+要讓訂閱者留言，可在頻道設定掛一個「討論群」，每則公告下方會自動開留言串，程式不用改。若改用論壇群組（Topics），把 `TELEGRAM_CHAT_ID` 設為群組 id、`TELEGRAM_THREAD_ID` 設為 topic id 即可。
 
 ## 個人狀態
 

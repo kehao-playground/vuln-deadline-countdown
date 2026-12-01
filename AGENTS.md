@@ -23,7 +23,7 @@ npx wrangler dev --remote --test-scheduled --port 8799   # 綁正式 D1；再 cu
 - `src/snapshot.ts`：同步後建立 D1 快照，`/api/data`、`/api/vulns`、`/api/stats` 共用。
 - `src/feed.ts`：`/feed.xml` RSS 2.0 輸出（依 view／cat／lang 參數篩選），純函式。
 - `src/ssr.ts`：首頁（`/`、`/en/`）、公告頁（`/a/<alias>`、`/en/a/<alias>`）的伺服器端 HTML 與 `/sitemap.xml`，純函式；以 `public/index.html` 為模板，替換 `<!--seo-->` 區塊、`#summary`、`#agenda`、`#detail` 與 `<!--ssr:data-->`（內嵌快照供 `app.js` 水合）。語言由路徑決定（`public/i18n.js` 的 `langFromPath`／`pathForLang`），不再存 localStorage。
-- `src/notify.ts`：同步後把 `announcements.notified_at IS NULL` 的公告推到 Telegram（`TELEGRAM_BOT_TOKEN` secret、`TELEGRAM_CHAT_ID`／`TELEGRAM_THREAD_ID` vars）；未設定即略過。
+- `src/notify.ts`：同步後把 `announcements.notified_at IS NULL` 的公告推到 Telegram 頻道（`TELEGRAM_BOT_TOKEN` secret、`TELEGRAM_CHAT_ID` var；`TELEGRAM_THREAD_ID` 僅論壇群組 topic 需要）；未設定即略過。
 - `src/index.ts`：API、`/feed.xml`、`/sitemap.xml`、SSR 頁面與 Cache API（5 分鐘）；`/cve/<id>` 302 到公告頁。`wrangler.jsonc` 的 `run_worker_first` 列出先進 Worker 的路徑，其餘（`app.js`、`app.css`…）直接走靜態資產。
 - `public/app.css`：手寫樣式，無建置步驟；版面為依到期日分組的清單（`public/agenda.js` 為分組／摘要／合卡純函式）。SSR 卡片的 class 結構需與 `public/ui/row.js` 一致。
 - `public/app.js`：優先讀 `#vdc-data` 內嵌快照，沒有才打 `/api/data`；在 `/a/<alias>` 路徑進入公告頁模式（只顯示該公告、不套關注範圍、卡片預設展開）。

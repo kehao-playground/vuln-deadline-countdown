@@ -1,4 +1,4 @@
-// Telegram 推播：同步後把尚未通知的公告（announcements.notified_at IS NULL）發到群組／頻道。
+// Telegram 推播：同步後把尚未通知的公告（announcements.notified_at IS NULL）發到頻道（或論壇群組的 topic）。
 // 訊息組裝為純函式；未設定 TELEGRAM_BOT_TOKEN／TELEGRAM_CHAT_ID 時整段略過。
 import { deadlineForView } from '../public/view.js';
 import { productName } from '../public/agenda.js';
