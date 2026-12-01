@@ -24,7 +24,7 @@
   // Telegram 頻道推播：TELEGRAM_BOT_TOKEN 以 `wrangler secret put` 設定；
   // CHAT_ID 為頻道 id（-100…）或 "@頻道名稱"；THREAD_ID 只在改用論壇群組 topic 時填，頻道留空
   "vars": {
-    "TELEGRAM_CHAT_ID": "",
+    "TELEGRAM_CHAT_ID": "@vuln_deadline_tw",
     "TELEGRAM_THREAD_ID": ""
   },
   "triggers": {
