@@ -1,8 +1,14 @@
 # 臺灣資安弱點處置期限倒數
 
+[![Deploy](https://github.com/kehao-playground/vuln-deadline-countdown/actions/workflows/deploy.yml/badge.svg)](https://github.com/kehao-playground/vuln-deadline-countdown/actions/workflows/deploy.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Telegram](https://img.shields.io/badge/Telegram-%40vuln__deadline__tw-26A5E4?logo=telegram&logoColor=white)](https://t.me/vuln_deadline_tw)
+
 針對國家資通安全研究院（NICS）[漏洞警訊公告](https://www.nics.nat.gov.tw/core_business/information_security_information_sharing/Vulnerability_Alert_Announcements/)中每一則 CVE，依臺灣「[各機關基於風險導向之弱點處置期限評估指引](https://moda.gov.tw/ACS/operations/aisec/21256)」（115/11/6）顯示期限倒數；本站非政府官方網站，規則適用對象以指引原文為準。
 
-網址：<https://vuln-deadline.happyhacking.ninja/>（Cloudflare Custom Domain；workers.dev 網址已關閉）
+網址：<https://vuln-deadline.happyhacking.ninja/>
+
+![首頁：依到期日分組的弱點處置期限清單](docs/screenshot.png)
 
 ## 期限規則
 
@@ -80,3 +86,19 @@ npx wrangler deploy
 ```
 
 部署後 Cron Trigger 每小時自動同步；亦可至 Cloudflare Dashboard 手動觸發。
+
+### 自動部署（GitHub Actions）
+
+`.github/workflows/deploy.yml`：PR 與 push 到 `main` 都跑 `types`／`check`／`test`；`main` 通過後依序套用 D1 migration、`wrangler deploy`。需要 repo secrets：
+
+- `CLOUDFLARE_API_TOKEN`：Cloudflare 控制台 → My Profile → API Tokens → 以「Edit Cloudflare Workers」範本建立，並加上 **Account → D1 → Edit** 權限。
+- `CLOUDFLARE_ACCOUNT_ID`：`npx wrangler whoami` 顯示的 Account ID。
+
+```bash
+gh secret set CLOUDFLARE_API_TOKEN      # 互動輸入
+gh secret set CLOUDFLARE_ACCOUNT_ID --body "<account id>"
+```
+
+## 授權
+
+MIT，見 [LICENSE](LICENSE)。資料來源（NICS 公告、CVE.org 紀錄、數位發展部指引）之著作權歸各原單位。
