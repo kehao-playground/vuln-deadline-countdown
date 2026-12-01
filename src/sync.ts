@@ -13,9 +13,11 @@ import {
 } from './parse';
 import { parseCveRecord, type ParsedCveRecord } from './cve';
 import { writeSnapshot } from './snapshot';
+import { notifyPending } from './notify';
 import { taipeiDateOf, addDaysYMD, toTaipeiIso } from '../public/rules.js';
 
 const LIST_URL = NICS_ORIGIN + LIST_PATH_PREFIX;
+const SITE_ORIGIN = 'https://vuln-deadline.happyhacking.ninja';
 const USER_AGENT =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const MAX_DETAIL_FETCHES = 20;
@@ -255,6 +257,11 @@ export async function runSync(env: Env): Promise<SyncSummary> {
     ]);
   } finally {
     await refreshSnapshot(env);
+  }
+  try {
+    await notifyPending(env, SITE_ORIGIN);
+  } catch (err) {
+    log('notify.error', { error: err instanceof Error ? err.message : String(err) });
   }
   log('sync.done', { ...summary, error: syncError });
   return summary;

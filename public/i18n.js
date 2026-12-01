@@ -49,6 +49,8 @@ const zh = {
   footDisclaimer: '本站非政府官方網站，適用對象以指引原文為準。',
   feedDue: '期限 {date}', feedView: '檢視', rss: 'RSS 訂閱', rssHint: '依目前的檢視與關注範圍產生；處置狀態與知悉日存在瀏覽器裡，不會包含在訂閱中。', copy: '複製網址', copied: '已複製',
   invalidImport: '匯入失敗：檔案格式不正確。',
+  back: '全部公告', detailHeading: '公告內容', permalink: '本站連結', cveColumn: 'CVE 編號', dueOn: '期限 {date}',
+  pageTitleDue: '處置期限 {date}', pageTitleNext: '待下次系統更新', pageDescription: 'NICS {date} 公告：{title}。{deadlines}',
 };
 const en = {
   title: 'Taiwan Vulnerability Remediation Deadline Countdown', titleShort: 'TW Vuln Deadlines', tagline: 'Taiwan · per MODA guidelines and NICS advisories',
@@ -101,6 +103,8 @@ const en = {
   footDisclaimer: 'Not an official government website; applicability is defined by the guidelines.',
   feedDue: 'due {date}', feedView: 'View', rss: 'RSS feed', rssHint: 'Generated from the current view and focus scope. Status marks and awareness dates are stored in this browser and are not included.', copy: 'Copy URL', copied: 'Copied',
   invalidImport: 'Import failed: invalid file format.',
+  back: 'All advisories', detailHeading: 'Advisory details', permalink: 'Permalink', cveColumn: 'CVE ID', dueOn: 'due {date}',
+  pageTitleDue: 'remediation deadline {date}', pageTitleNext: 'next system update', pageDescription: 'NICS advisory {date}: {title}. {deadlines}',
 };
 const englishTopics = {
   java: 'Java', php: 'PHP', go: 'Go', nodejs: 'Node.js', python: 'Python', dotnet: '.NET',
@@ -132,27 +136,25 @@ for (const preset of PRESETS) {
   en[`preset.${preset.id}`] = englishPresets[preset.id];
 }
 export const MESSAGES = { 'zh-Hant': zh, en };
-const KEY = 'vdc:v1:lang';
-export function resolveLang(stored, languages = []) {
-  if (stored === 'zh-Hant' || stored === 'en') return stored;
-  return languages.some((language) => /^zh/i.test(language)) ? 'zh-Hant' : 'en';
+/** 語言由網址路徑決定：/en/… 為英文，其餘為正體中文。 */
+export function langFromPath(pathname) {
+  return /^\/en(\/|$)/.test(pathname || '') ? 'en' : 'zh-Hant';
 }
-let current = resolveLang(
-  typeof window === 'undefined' ? null : window.localStorage.getItem(KEY),
-  typeof navigator === 'undefined' ? [] : navigator.languages
-);
+/** 同一頁在另一語言的路徑（保留 query／hash）。 */
+export function pathForLang(lang, pathname, search = '', hash = '') {
+  const bare = (pathname || '/').replace(/^\/en(?=\/|$)/, '') || '/';
+  return `${lang === 'en' ? `/en${bare === '/' ? '/' : bare}` : bare}${search}${hash}`;
+}
+let current = typeof location === 'undefined' ? 'zh-Hant' : langFromPath(location.pathname);
 export function getLang() { return current; }
-export function setLang(lang) {
-  current = lang === 'zh-Hant' ? 'zh-Hant' : 'en';
-  if (typeof window !== 'undefined') window.localStorage.setItem(KEY, current);
-}
+export function setLang(lang) { current = lang === 'zh-Hant' ? 'zh-Hant' : 'en'; }
 export function t(key, params = {}) {
   return (MESSAGES[current][key] ?? key).replace(/\{(\w+)\}/g, (_, name) => String(params[name] ?? `{${name}}`));
 }
 /** 以目前語系格式化臺北日期：zh「11月22日（六）」、en「Sat, Nov 22」。 */
-export function formatDay(ymd) {
+export function formatDay(ymd, lang = current) {
   const date = new Date(`${ymd}T12:00:00+08:00`);
-  if (current === 'en') return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', weekday: 'short', timeZone: 'Asia/Taipei' }).format(date);
+  if (lang === 'en') return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', weekday: 'short', timeZone: 'Asia/Taipei' }).format(date);
   const parts = new Intl.DateTimeFormat('zh-TW', { month: 'numeric', day: 'numeric', weekday: 'narrow', timeZone: 'Asia/Taipei' }).formatToParts(date);
   const get = (type) => parts.find((part) => part.type === type)?.value ?? '';
   return `${get('month')}月${get('day')}日（${get('weekday')}）`;

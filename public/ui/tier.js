@@ -3,9 +3,11 @@ import { t } from '../i18n.js';
 import { el } from './dom.js';
 
 const tierClasses = { d3: 'tier tier-3', d14: 'tier tier-14', d60: 'tier tier-60', next: 'tier tier-next', custom: 'tier tier-other' };
+/** 期限等級對應的 CSS class；Worker 端 SSR 與瀏覽器共用。 */
+export const tierClass = (days) => tierClasses[deadlineTier(days)];
 
 export function tierBadge(days, estimated = false) {
-  const badge = el('span', tierClasses[deadlineTier(days)], days === null ? t('next') : t('days', { n: days }));
+  const badge = el('span', tierClass(days), days === null ? t('next') : t('days', { n: days }));
   if (estimated) { badge.classList.add('estimated'); badge.title = t('estimated').trim(); }
   return badge;
 }

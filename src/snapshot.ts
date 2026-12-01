@@ -40,7 +40,7 @@ interface SnapshotRows {
   records: RecordRow[];
   firstSeen: FirstSeen[];
 }
-interface SnapshotItem {
+export interface SnapshotItem {
   alias: string;
   title: string;
   url: string;
@@ -161,6 +161,8 @@ export async function buildSnapshot(db: D1Database) {
   });
 }
 
+export type Snapshot = Awaited<ReturnType<typeof writeSnapshot>>;
+
 export async function writeSnapshot(env: Env) {
   const snapshot = { version: SNAPSHOT_VERSION, builtAt: new Date().toISOString(), ...await buildSnapshot(env.DB) };
   await env.DB.prepare("INSERT INTO meta (key,value) VALUES ('snapshot',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
@@ -168,9 +170,9 @@ export async function writeSnapshot(env: Env) {
   return snapshot;
 }
 
-export function isCurrentSnapshot(value: unknown): value is Awaited<ReturnType<typeof writeSnapshot>> {
+export function isCurrentSnapshot(value: unknown): value is Snapshot {
   if (!value || typeof value !== 'object') return false;
-  const snapshot = value as Partial<Awaited<ReturnType<typeof writeSnapshot>>>;
+  const snapshot = value as Partial<Snapshot>;
   return snapshot.version === SNAPSHOT_VERSION && typeof snapshot.builtAt === 'string' &&
     Boolean(snapshot.vulns && snapshot.stats);
 }

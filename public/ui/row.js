@@ -1,6 +1,6 @@
 import { countdownParts, taipeiDateOf } from '../rules.js';
 import { productName } from '../agenda.js';
-import { t, getLang } from '../i18n.js';
+import { t, getLang, pathForLang } from '../i18n.js';
 import { el, button, taipei, icon } from './dom.js';
 import { formatCountdown } from './format.js';
 import { tierBadge } from './tier.js';
@@ -111,7 +111,8 @@ function renderDetails(row, onChange) {
   const details = el('div', 'details');
   const title = el('a', 'details-title', item.title);
   title.href = item.url; title.target = '_blank'; title.rel = 'noopener'; title.append(' ', icon('external'));
-  details.append(title);
+  const permalink = el('a', 'permalink', t('permalink')); permalink.href = pathForLang(getLang(), `/a/${encodeURIComponent(item.alias)}`);
+  details.append(title, permalink);
   const grid = el('dl', 'detail-grid');
   const field = (key, value, wide = false) => {
     const wrap = el('div', wide ? 'field wide' : 'field');

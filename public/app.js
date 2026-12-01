@@ -1,8 +1,8 @@
 import { taipeiDateOf, taipeiToday } from './rules.js';
 import { parseView, deadlineForView, migrateEntry } from './view.js';
 import { GROUPS, PRESETS, OTHER_ID, matchesPrefs, migratePrefs } from './categories.js';
-import { groupByDue, summarize, nextBoundary, mergeCards, cardStatus, cardCategories } from './agenda.js';
-import { t, getLang, setLang, formatDay } from './i18n.js';
+import { groupByDue, summarize, nextBoundary, mergeCards, cardStatus, cardCategories, productName } from './agenda.js';
+import { t, getLang, pathForLang, formatDay } from './i18n.js';
 import { applyTheme, getTheme, setTheme } from './theme.js';
 import { el, button, taipei, icon } from './ui/dom.js';
 import { renderRow, patchCountdown } from './ui/row.js';
@@ -49,8 +49,10 @@ const lastVisit = localStorage.getItem(VISIT_KEY);
 localStorage.setItem(VISIT_KEY, new Date().toISOString());
 const lastVisitMs = lastVisit ? Date.parse(lastVisit) : NaN;
 
-let state = loadState(), prefs = loadPrefs(), items = [], stats = null, metadata = null;
-let view = parseView(location.search), showDone = false, search = '', showAll = false, overdueOpen = false, boundary = Infinity, loadFailed = false;
+let state = loadState(), prefs = loadPrefs(), items = [], allItems = [], stats = null, metadata = null;
+// 公告頁（/a/:alias、/en/a/:alias）只顯示該公告的卡片，不套用關注範圍。
+const pageAlias = (() => { const m = /^(?:\/en)?\/a\/([^/]+)\/?$/.exec(location.pathname); return m ? decodeURIComponent(m[1]) : null; })();
+let view = parseView(location.search), showDone = false, search = '', showAll = Boolean(pageAlias), overdueOpen = false, boundary = Infinity, loadFailed = false;
 const openRows = new Set(), initializedRows = new Set();
 const getEntry = (item) => state[itemKey(item)] ?? {};
 // 'mixed'（同卡片 CVE 狀態不一致）視同處理中，直到使用者再次設定使其一致。
@@ -69,7 +71,7 @@ function changeEntry(card, patch) {
 function setSelection(categories) {
   prefs = { categories };
   localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
-  showAll = false; renderFocus(); render(); updateFeed();
+  showAll = Boolean(pageAlias); renderFocus(); render(); updateFeed();
 }
 function sameSet(a, b) {
   return a === null || b === null ? a === b : a.length === b.length && a.every((id) => b.includes(id));
@@ -88,7 +90,10 @@ function updateStaticText() {
   renderLegend($('method-legend'));
   updateFeed();
   $('language').textContent = getLang() === 'en' ? '中' : 'EN';
-  document.title = `${t('title')}｜${t(view)}`;
+  if (!pageAlias) document.title = `${t('title')}｜${t(view)}`; // 公告頁標題由 SSR 產生（含 CVE 與期限），不覆寫
+  document.querySelector('a.brand').href = pathForLang(getLang(), '/');
+  const back = $('back'); back.hidden = !pageAlias;
+  if (pageAlias) { const link = el('a', '', `← ${t('back')}`); link.href = pathForLang(getLang(), '/'); back.replaceChildren(link); }
   for (const name of ['public', 'internal']) $(`view-${name}`).setAttribute('aria-pressed', String(name === view));
   for (const node of document.querySelectorAll('[data-theme-option]')) node.setAttribute('aria-pressed', String(node.dataset.themeOption === getTheme()));
   $('view-hint').textContent = [t(view === 'public' ? 'viewHintPublic' : 'viewHintInternal'), t('viewHintAware')].join(getLang() === 'en' ? ' ' : '');
@@ -163,7 +168,7 @@ function list(rows) {
     const key = cardKey(row);
     if (!initializedRows.has(key)) {
       initializedRows.add(key);
-      if (row.item.parseStatus === 'no_deadline') openRows.add(key);
+      if (row.item.parseStatus === 'no_deadline' || pageAlias) openRows.add(key);
     }
     const li = renderRow(row, view, openRows.has(key), (patch) => changeEntry(row, patch),
       (open) => { open ? openRows.add(key) : openRows.delete(key); render(); });
@@ -196,7 +201,8 @@ function render() {
   if (sums.overdue) parts.push({ key: 'sumOverdue', n: sums.overdue });
   if (newCount) parts.push({ key: 'sumNew', n: newCount });
   const summary = $('summary'); summary.replaceChildren();
-  if (!parts.length) {
+  if (pageAlias) { summary.textContent = items.length ? productName(items[0].title) : ''; parts.length = 0; }
+  else if (!parts.length) {
     const nextDay = groups.days[0];
     summary.textContent = !items.length ? '' : nextDay ? t('sumLater', { n: groups.days.reduce((sum, day) => sum + day.rows.length, 0), date: formatDay(nextDay.date) }) : t('sumNone');
   }
@@ -242,6 +248,7 @@ function render() {
     agenda.append(details);
   }
   if (!shown.length && items.length) agenda.append(el('p', 'empty', t('empty')));
+  if (pageAlias && !items.length && allItems.length) agenda.append(el('p', 'empty', t('empty')));
   $('result-count').textContent = t('results', { n: shown.length });
   boundary = nextBoundary(all, now);
   for (const li of agenda.querySelectorAll('.row')) patchCountdown(li, now);
@@ -293,6 +300,7 @@ function updateFeed() {
 function closeMenu() { document.querySelector('details.menu')?.removeAttribute('open'); }
 async function init() {
   applyTheme();
+  document.body.classList.toggle('detail', Boolean(pageAlias));
   for (const name of ['public', 'internal']) $(`view-${name}`).addEventListener('click', () => applyView(name));
   for (const input of [$('search'), $('search-mobile')]) input.addEventListener('input', () => {
     search = input.value; $('search').value = search; $('search-mobile').value = search; render();
@@ -302,7 +310,7 @@ async function init() {
     $('search-toggle').setAttribute('aria-expanded', String(!$('search-row').hidden));
     if (!$('search-row').hidden) $('search-mobile').focus();
   });
-  $('language').addEventListener('click', () => { setLang(getLang() === 'en' ? 'zh-Hant' : 'en'); updateStaticText(); renderFocus(); render(); renderStats(stats); });
+  $('language').addEventListener('click', () => { location.href = pathForLang(getLang() === 'en' ? 'zh-Hant' : 'en', location.pathname, location.search, location.hash); });
   for (const node of document.querySelectorAll('[data-theme-option]')) node.addEventListener('click', () => { setTheme(node.dataset.themeOption); updateStaticText(); });
   $('focus-open').addEventListener('click', () => $('focus-dialog').showModal());
   $('method-open').addEventListener('click', () => { closeMenu(); $('method-dialog').showModal(); });
@@ -319,15 +327,25 @@ async function init() {
   for (const id of ['import-btn', 'import-foot']) $(id).addEventListener('click', () => { closeMenu(); $('import-file').click(); });
   $('import-file').addEventListener('change', (event) => { if (event.target.files?.[0]) importState(event.target.files[0]); event.target.value = ''; });
   document.addEventListener('click', (event) => { if (!event.target.closest('details.menu')) closeMenu(); });
-  updateStaticText(); renderFocus(); render(); renderStats(stats);
-  try {
-    const response = await fetch('/api/data');
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const data = await response.json(); metadata = data.vulns; items = data.vulns.items ?? []; stats = data.stats;
+  const applyData = (data) => {
+    metadata = data.vulns; allItems = data.vulns.items ?? []; stats = data.stats;
+    items = pageAlias ? allItems.filter((item) => item.alias === pageAlias) : allItems;
     if (metadata.guidelineUrl) $('guideline-link').href = metadata.guidelineUrl;
     if (metadata.nicsListUrl) $('nics-link').href = metadata.nicsListUrl;
-  } catch { loadFailed = true; }
-  updateStaticText(); render(); renderStats(stats);
+  };
+  // SSR 頁面已內嵌快照，直接水合；否則（純靜態環境）再向 API 取。
+  const embedded = document.getElementById('vdc-data');
+  if (embedded) {
+    try { applyData(JSON.parse(embedded.textContent)); } catch { loadFailed = true; }
+  } else {
+    updateStaticText(); renderFocus(); render(); renderStats(stats);
+    try {
+      const response = await fetch('/api/data');
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      applyData(await response.json());
+    } catch { loadFailed = true; }
+  }
+  updateStaticText(); renderFocus(); render(); renderStats(stats);
   setInterval(tick, 1000);
 }
 init();

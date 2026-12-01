@@ -1,0 +1,2 @@
+# 複製為 .dev.vars 供本機測試 Telegram 推播（.dev.vars 已在 .gitignore）
+TELEGRAM_BOT_TOKEN=

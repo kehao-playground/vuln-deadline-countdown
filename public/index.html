@@ -5,17 +5,24 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#f7f5f0">
+  <!--seo-->
   <meta name="description" content="依數位發展部「各機關基於風險導向之弱點處置期限評估指引」與 NICS 漏洞警訊公告，倒數臺灣公務機關與特定非公務機關的資安弱點處置期限。非政府官方網站。" data-i18n-attr="content:metaDescription">
+  <meta name="robots" content="max-snippet:-1, max-image-preview:large">
+  <link rel="canonical" href="https://vuln-deadline.happyhacking.ninja/">
+  <link rel="alternate" hreflang="zh-Hant-TW" href="https://vuln-deadline.happyhacking.ninja/">
+  <link rel="alternate" hreflang="en" href="https://vuln-deadline.happyhacking.ninja/en/">
+  <link rel="alternate" hreflang="x-default" href="https://vuln-deadline.happyhacking.ninja/">
   <meta property="og:title" content="臺灣資安弱點處置期限倒數">
   <meta property="og:description" content="依數位發展部「各機關基於風險導向之弱點處置期限評估指引」與 NICS 漏洞警訊公告，倒數臺灣公務機關與特定非公務機關的資安弱點處置期限。非政府官方網站。">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://vuln-deadline.happyhacking.ninja/">
-  <link rel="canonical" href="https://vuln-deadline.happyhacking.ninja/">
   <meta property="og:image" content="https://vuln-deadline.happyhacking.ninja/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta name="twitter:card" content="summary_large_image">
   <meta property="og:locale" content="zh_TW">
+  <meta property="og:locale:alternate" content="en_US">
+  <meta name="twitter:card" content="summary_large_image">
+  <!--/seo-->
   <script>
     (() => {
       try {
@@ -80,6 +87,7 @@
     <div id="search-row" class="search-row" hidden><input id="search-mobile" class="input" type="search" data-i18n-attr="placeholder:search,aria-label:search"></div>
   </header>
   <main class="page">
+    <p id="back" class="back-link" hidden></p>
     <div class="summary"><h1 id="summary"></h1><span id="last-sync" class="sync"></span></div>
     <p id="view-hint" class="view-hint"></p>
     <div class="bar">
@@ -90,6 +98,7 @@
     </div>
     <p id="result-count" class="sr-only" aria-live="polite"></p>
     <div id="agenda"></div>
+    <div id="detail"></div>
   </main>
   <footer class="foot">
     <p><span data-i18n="footSources"></span><a id="foot-nics" target="_blank" rel="noopener" data-i18n="nics"></a>、<a href="https://www.cve.org/" target="_blank" rel="noopener" data-i18n="cveOrg"></a>。<span id="foot-rules"></span><span data-i18n="footDisclaimer"></span></p>
@@ -122,6 +131,7 @@
     <p id="rss-scope" class="rss-scope"></p>
     <div class="rss-row"><input id="rss-url" class="input" type="url" readonly><button id="rss-copy" class="focus-button" type="button" data-i18n="copy"></button></div>
   </dialog>
+  <!--ssr:data-->
   <script type="module" src="/app.js"></script>
 </body>
 </html>

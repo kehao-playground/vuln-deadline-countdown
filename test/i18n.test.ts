@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GROUPS, TOPICS, PRESETS } from '../public/categories.js';
-import { MESSAGES, resolveLang, setLang, t } from '../public/i18n.js';
+import { MESSAGES, langFromPath, pathForLang, setLang, t, formatDay } from '../public/i18n.js';
 
 describe('i18n', () => {
   it('語系鍵值一致，並包含每個分類、群組及預設', () => {
@@ -17,12 +17,20 @@ describe('i18n', () => {
     setLang('zh-Hant');
     expect(t('results', { n: 3 })).toBe('顯示 3 項');
   });
-  it('偏好優先，否則偵測中文', () => {
-    expect(resolveLang('en', ['zh-TW'])).toBe('en');
-    expect(resolveLang('zh-Hant', ['en-US'])).toBe('zh-Hant');
-    expect(resolveLang(null, ['en-US', 'zh-TW'])).toBe('zh-Hant');
-    expect(resolveLang('invalid', ['fr', 'en-US'])).toBe('en');
-    expect(resolveLang(null, [])).toBe('en');
+  it('語言由路徑決定，並可換算另一語言的路徑', () => {
+    expect(langFromPath('/')).toBe('zh-Hant');
+    expect(langFromPath('/en')).toBe('en');
+    expect(langFromPath('/en/')).toBe('en');
+    expect(langFromPath('/en/a/x')).toBe('en');
+    expect(langFromPath('/english')).toBe('zh-Hant');
+    expect(pathForLang('en', '/', '?view=internal')).toBe('/en/?view=internal');
+    expect(pathForLang('zh-Hant', '/en/')).toBe('/');
+    expect(pathForLang('zh-Hant', '/en/a/x')).toBe('/a/x');
+    expect(pathForLang('en', '/a/x')).toBe('/en/a/x');
+  });
+  it('formatDay 可指定語系', () => {
+    expect(formatDay('2026-11-22', 'en')).toBe('Sun, Nov 22');
+    expect(formatDay('2026-11-22', 'zh-Hant')).toBe('11月22日（日）');
   });
   it('標題、臺灣適用範圍與中文原文依語系顯示', () => {
     expect(MESSAGES['zh-Hant'].title).toBe('臺灣資安弱點處置期限倒數');

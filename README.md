@@ -18,6 +18,26 @@
 
 `/feed.xml` 以快照產生 RSS 2.0，參數：`view=public|internal`（預設 public）、`cat=java,php,…`（分類 id，省略為全部）、`lang=en`（預設中文）。頁面「⋯」選單的「RSS 訂閱」會依目前檢視與關注範圍組出網址。處置狀態與知悉日只存在瀏覽器，不包含在訂閱中。快取 5 分鐘。
 
+## 頁面、語言與 SEO
+
+- `/`（正體中文）與 `/en/`（英文）為首頁；`/a/<alias>`、`/en/a/<alias>` 為單則公告頁；`/cve/<CVE-ID>` 轉址到含該 CVE 的最早公告頁。語言由路徑決定，頁面右上「EN／中」在兩個路徑間切換。
+- 以上頁面皆由 Worker 以快照做伺服器端輸出（`src/ssr.ts`）：卡片清單、公告內容表格、`<title>`／description、canonical、hreflang、Open Graph 與 JSON-LD（首頁 `WebSite`+`ItemList`，公告頁 `Article`+`BreadcrumbList`），並把快照內嵌在 `<script id="vdc-data">` 讓 `app.js` 直接水合、不再另外打 API。快取 5 分鐘。
+- `/sitemap.xml` 由快照產生（含兩種語言與 `xhtml:link` 替代語言），`public/robots.txt` 指向它（Cloudflare 託管 robots.txt 會把自家內容前置，不影響 `Sitemap:` 行）。
+- 搜尋引擎註冊：Google Search Console、Bing Webmaster Tools 以 DNS TXT 驗證網域後提交 sitemap；Cloudflare 控制台可開 Crawler Hints（IndexNow）。DuckDuckGo 無註冊管道，沿用 Bing 索引。
+
+## Telegram 推播
+
+每次同步後，`src/notify.ts` 把 `announcements.notified_at IS NULL` 的公告（每輪最多 10 則、由舊到新）以 HTML 訊息送到 Telegram，成功才記 `notified_at`，失敗下輪重送。既有公告在 migration 0004 已標記為已通知，不會洗版。
+
+設定：
+
+```bash
+npx wrangler secret put TELEGRAM_BOT_TOKEN      # @BotFather 取得
+# wrangler.jsonc vars：TELEGRAM_CHAT_ID（群組 id，-100 開頭）、TELEGRAM_THREAD_ID（論壇 topic id；發到 General 留空）
+```
+
+群組建議設定（僅 bot 發言、其他人只能看）：建立群組 → 群組類型改為公開或私人超級群組並開啟「Topics」→ 「權限」關閉成員的「傳送訊息」（以及建立／管理 Topic）→ 把 bot 加為管理員（不需額外權限即可發文）→ 建立「漏洞公告」topic，在該 topic 內任一訊息的連結 `https://t.me/c/<id>/<thread_id>/<msg>` 取得 `thread_id`；`chat_id` 可用 `https://api.telegram.org/bot<token>/getUpdates` 從 bot 收到的訊息中讀取（為 `-100` 加上連結裡的 `<id>`）。若想讓成員討論，可另開一個開放發言的 topic 或改用「頻道＋討論群」。
+
 ## 個人狀態
 
 知悉日、自填指標及各檢視的處置狀態存於瀏覽器 `localStorage`（鍵 `vdc:v1:state`），可匯出／匯入 JSON 檔。關注範圍、語言與主題偏好亦保存在本機；曝露檢視由網址指定，不會持久化。
@@ -37,7 +57,8 @@ curl 'http://localhost:8787/__scheduled?cron=17+*+*+*+*'  # 手動觸發同步
 ```
 
 - `npm run check`：TypeScript 檢查
-- `npm test`：vitest 單元測試（表一 16 列、期限計算、fixture 解析）
+- `npm test`：vitest 單元測試（表一 16 列、期限計算、fixture 解析、SSR／sitemap、Telegram 訊息）
+- `npm run types`：變更 `wrangler.jsonc` 或 `.dev.vars` 後重新產生 `Env` 型別（`.dev.vars.example` 列出需要的 secret）
 
 ## 部署
 

@@ -9,8 +9,8 @@
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
-    // 只有 /api/* 先進 Worker，其餘路徑直接由靜態資產伺服
-    "run_worker_first": ["/api/*", "/feed.xml"]
+    // 首頁／公告頁由 Worker 以快照做 SSR；其餘路徑（app.js、app.css…）直接由靜態資產伺服
+    "run_worker_first": ["/", "/en", "/en/*", "/a/*", "/cve/*", "/api/*", "/feed.xml", "/sitemap.xml"]
   },
   "d1_databases": [
     {
@@ -21,6 +21,11 @@
       "migrations_dir": "./migrations"
     }
   ],
+  // Telegram 推播：TELEGRAM_BOT_TOKEN 以 `wrangler secret put` 設定；CHAT_ID 為群組 id（-100…），THREAD_ID 為論壇 topic id（General 留空）
+  "vars": {
+    "TELEGRAM_CHAT_ID": "",
+    "TELEGRAM_THREAD_ID": ""
+  },
   "triggers": {
     "crons": ["17 * * * *", "*/10 * * * *"]
   },
