@@ -4,6 +4,8 @@ import { buildFeed, feedCacheKey, parseFeedParams } from './feed';
 import { renderHomePage, renderAnnouncementPage, buildSitemap, aliasForCve, pagePath, announcementPath, type Lang } from './ssr';
 
 const CACHE_CONTROL = 'public, max-age=300';
+// Google Search Console 網站驗證檔（靜態資產會把 .html 去掉，故由 Worker 直接回應）
+const GOOGLE_SITE_VERIFICATION = 'google092b7a703509aa46';
 
 function json(data: unknown, init: ResponseInit = {}): Response {
   const headers = new Headers(init.headers);
@@ -29,10 +31,10 @@ async function cached(request: Request, key: string, ctx: ExecutionContext, prod
 
 const html = (body: string, status = 200) => new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': CACHE_CONTROL } });
 
-async function loadTemplate(env: Env, origin: string): Promise<string> {
+async function loadTemplate(env: Env, origin: string): Promise<{ html: string; etag: string }> {
   const response = await env.ASSETS.fetch(new Request(`${origin}/`));
   if (!response.ok) throw new Error(`template HTTP ${response.status}`);
-  return response.text();
+  return { html: await response.text(), etag: (response.headers.get('etag') ?? '').replace(/\W/g, '') };
 }
 
 /** 解析頁面路徑：語言前綴與種類。 */
@@ -52,6 +54,7 @@ export default {
     const canonicalOrigin = `https://${url.host}`;
     try {
       if (url.pathname === '/api/health') return json({ ok: true });
+      if (url.pathname === `/${GOOGLE_SITE_VERIFICATION}.html`) return new Response(`google-site-verification: ${GOOGLE_SITE_VERIFICATION}.html`, { headers: { 'content-type': 'text/html; charset=utf-8' } });
       const isRead = request.method === 'GET' || request.method === 'HEAD';
       if (['/api/data', '/api/vulns', '/api/stats'].includes(url.pathname)) {
         if (!isRead) return json({ error: 'method_not_allowed' }, { status: 405, headers: { allow: 'GET, HEAD' } });
@@ -85,11 +88,12 @@ export default {
         return alias ? Response.redirect(`${url.origin}${pagePath(page.lang, announcementPath(alias))}`, 302) : html('not found', 404);
       }
       if (page) {
-        // SSR 不看 query（?view= 由瀏覽器端處理），快取鍵只含路徑與語言
-        return cached(request, `${url.origin}/__page${url.pathname}?v=${SNAPSHOT_VERSION}`, ctx, async () => {
-          const [snapshot, template] = await Promise.all([readSnapshot(env), loadTemplate(env, url.origin)]);
-          if (page.kind === 'home') return html(renderHomePage(template, snapshot, page.lang, canonicalOrigin));
-          const body = renderAnnouncementPage(template, snapshot, page.id!, page.lang, canonicalOrigin);
+        // SSR 不看 query（?view= 由瀏覽器端處理）；快取鍵含路徑、語言與模板 ETag，部署新 index.html 後立即失效
+        const template = await loadTemplate(env, url.origin);
+        return cached(request, `${url.origin}/__page${url.pathname}?v=${SNAPSHOT_VERSION}&t=${template.etag}`, ctx, async () => {
+          const snapshot = await readSnapshot(env);
+          if (page.kind === 'home') return html(renderHomePage(template.html, snapshot, page.lang, canonicalOrigin));
+          const body = renderAnnouncementPage(template.html, snapshot, page.id!, page.lang, canonicalOrigin);
           return body ? html(body) : html('not found', 404);
         });
       }

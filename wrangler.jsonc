@@ -10,7 +10,7 @@
     "directory": "./public",
     "binding": "ASSETS",
     // 首頁／公告頁由 Worker 以快照做 SSR；其餘路徑（app.js、app.css…）直接由靜態資產伺服
-    "run_worker_first": ["/", "/en", "/en/*", "/a/*", "/cve/*", "/api/*", "/feed.xml", "/sitemap.xml"]
+    "run_worker_first": ["/", "/en", "/en/*", "/a/*", "/cve/*", "/api/*", "/feed.xml", "/sitemap.xml", "/google*.html"]
   },
   "d1_databases": [
     {
