@@ -2,11 +2,14 @@
 // 訊息組裝為純函式；未設定 TELEGRAM_BOT_TOKEN／TELEGRAM_CHAT_ID 時整段略過。
 import { deadlineForView } from '../public/view.js';
 import { productName } from '../public/agenda.js';
-import { taipeiDateOf } from '../public/rules.js';
+import { taipeiDateOf, deadlineTier } from '../public/rules.js';
 import { readSnapshot, type SnapshotItem } from './snapshot';
 import { pagePath, announcementPath, escape } from './ssr';
 
 const MAX_PER_RUN = 10;
+// 期限等級標記，顏色對應網站 tier 色階（3 天紅、14 天橘、60 天藍、下次更新灰、其他白）
+const TIER_MARK: Record<string, string> = { d3: '🔴', d14: '🟠', d60: '🔵', next: '⚪', custom: '🟣' };
+const NO_TIER_MARK = '⚫';
 const indicatorText: Record<string, string> = { '是': '是', '否': '否', '完全控制': '完全控制', '部分控制': '部分控制' };
 
 function deadlineLine(item: SnapshotItem): string {
@@ -27,7 +30,8 @@ export function buildTelegramMessage(items: SnapshotItem[], origin: string): str
   const product = productName(first.title);
   const primary = deadlineForView(first, {}, 'public');
   const tier = first.parseStatus === 'no_deadline' ? '未載明期限' : !primary ? '待評估' : primary.days === null ? '待下次系統更新' : `${primary.days} 天`;
-  const lines = [`<b>[${escape(tier)}] ${escape(product)}</b>`];
+  const mark = primary ? TIER_MARK[deadlineTier(primary.days)] ?? NO_TIER_MARK : NO_TIER_MARK;
+  const lines = [`${mark} <b>${escape(tier)}｜${escape(product)}</b>`];
   // 期限相同的 CVE 合併成一段，不同期限各自列出
   const groups = new Map<string, SnapshotItem[]>();
   for (const item of items) {
