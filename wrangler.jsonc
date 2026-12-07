@@ -10,7 +10,7 @@
     "directory": "./public",
     "binding": "ASSETS",
     // 首頁／公告頁由 Worker 以快照做 SSR；其餘路徑（app.js、app.css…）直接由靜態資產伺服
-    "run_worker_first": ["/", "/en", "/en/*", "/a/*", "/cve/*", "/api/*", "/feed.xml", "/sitemap.xml", "/google*.html"]
+    "run_worker_first": ["/", "/en", "/en/*", "/a/*", "/cve/*", "/api/*", "/feed.xml", "/sitemap.xml", "/google*.html", "/5b94b66ce43b7230ddf3e1d6ff47ae39.txt"]
   },
   "d1_databases": [
     {
@@ -22,10 +22,12 @@
     }
   ],
   // Telegram 頻道推播：TELEGRAM_BOT_TOKEN 以 `wrangler secret put` 設定；
-  // CHAT_ID 為頻道 id（-100…）或 "@頻道名稱"；THREAD_ID 只在改用論壇群組 topic 時填，頻道留空
+  // CHAT_ID 為頻道 id（-100…）或 "@頻道名稱"；THREAD_ID 只在改用論壇群組 topic 時填，頻道留空。
+  // INDEXNOW_KEY：IndexNow 金鑰（公開值，金鑰檔由 Worker 回應 /<key>.txt）；留空即不推送
   "vars": {
     "TELEGRAM_CHAT_ID": "@vuln_deadline_tw",
-    "TELEGRAM_THREAD_ID": ""
+    "TELEGRAM_THREAD_ID": "",
+    "INDEXNOW_KEY": "5b94b66ce43b7230ddf3e1d6ff47ae39"
   },
   "triggers": {
     "crons": ["17 * * * *", "*/10 * * * *"]

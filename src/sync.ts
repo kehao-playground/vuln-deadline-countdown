@@ -14,6 +14,7 @@ import {
 import { parseCveRecord, type ParsedCveRecord } from './cve';
 import { writeSnapshot } from './snapshot';
 import { notifyPending } from './notify';
+import { submitPendingIndexNow } from './indexnow';
 import { taipeiDateOf, addDaysYMD, toTaipeiIso } from '../public/rules.js';
 
 const LIST_URL = NICS_ORIGIN + LIST_PATH_PREFIX;
@@ -262,6 +263,11 @@ export async function runSync(env: Env): Promise<SyncSummary> {
     await notifyPending(env, SITE_ORIGIN);
   } catch (err) {
     log('notify.error', { error: err instanceof Error ? err.message : String(err) });
+  }
+  try {
+    await submitPendingIndexNow(env, SITE_ORIGIN);
+  } catch (err) {
+    log('indexnow.error', { error: err instanceof Error ? err.message : String(err) });
   }
   log('sync.done', { ...summary, error: syncError });
   return summary;

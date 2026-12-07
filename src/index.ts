@@ -55,6 +55,8 @@ export default {
     try {
       if (url.pathname === '/api/health') return json({ ok: true });
       if (url.pathname === `/${GOOGLE_SITE_VERIFICATION}.html`) return new Response(`google-site-verification: ${GOOGLE_SITE_VERIFICATION}.html`, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+      // IndexNow 金鑰檔
+      if (env.INDEXNOW_KEY && url.pathname === `/${env.INDEXNOW_KEY}.txt`) return new Response(env.INDEXNOW_KEY, { headers: { 'content-type': 'text/plain; charset=utf-8' } });
       const isRead = request.method === 'GET' || request.method === 'HEAD';
       if (['/api/data', '/api/vulns', '/api/stats'].includes(url.pathname)) {
         if (!isRead) return json({ error: 'method_not_allowed' }, { status: 405, headers: { allow: 'GET, HEAD' } });

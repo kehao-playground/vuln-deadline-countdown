@@ -29,7 +29,8 @@
 - `/`（正體中文）與 `/en/`（英文）為首頁；`/a/<alias>`、`/en/a/<alias>` 為單則公告頁；`/cve/<CVE-ID>` 轉址到含該 CVE 的最早公告頁。語言由路徑決定，頁面右上「EN／中」在兩個路徑間切換。
 - 以上頁面皆由 Worker 以快照做伺服器端輸出（`src/ssr.ts`）：卡片清單、公告內容表格、`<title>`／description、canonical、hreflang、Open Graph 與 JSON-LD（首頁 `WebSite`+`ItemList`，公告頁 `Article`+`BreadcrumbList`），並把快照內嵌在 `<script id="vdc-data">` 讓 `app.js` 直接水合、不再另外打 API。快取 5 分鐘。
 - `/sitemap.xml` 由快照產生（含兩種語言與 `xhtml:link` 替代語言），`public/robots.txt` 指向它（Cloudflare 託管 robots.txt 會把自家內容前置，不影響 `Sitemap:` 行）。
-- 搜尋引擎註冊：Google Search Console、Bing Webmaster Tools 以 DNS TXT 驗證網域後提交 sitemap；Cloudflare 控制台可開 Crawler Hints（IndexNow）。DuckDuckGo 無註冊管道，沿用 Bing 索引。
+- 搜尋引擎註冊：Google Search Console、Bing Webmaster Tools 以 DNS TXT 驗證網域後提交 sitemap。DuckDuckGo 無註冊管道，沿用 Bing 索引。
+- IndexNow：每次同步後 `src/indexnow.ts` 把 `announcements.indexnow_at IS NULL` 的公告頁（中英文）連同首頁一次 POST 到 `api.indexnow.org`（Bing／Yandex／Naver／Seznam 共享），成功才記 `indexnow_at`。金鑰為 `wrangler.jsonc` 的 `INDEXNOW_KEY`（公開值），金鑰檔由 Worker 回應 `/<key>.txt`；留空即停用。Google 不支援 IndexNow，仍靠 sitemap。
 
 ## Telegram 頻道推播
 
